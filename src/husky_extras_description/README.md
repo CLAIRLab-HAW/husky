@@ -2,8 +2,8 @@
 
 The URDF extras of the **a200-0553**: everything this particular robot has that
 neither Clearpath's own description nor a component package knows about — the
-sensor arch on the top plate, the RS16 on the arch, and the end effector on the
-UR5 flange: the OnRobot RG6, or in the offboard mock another tool. And what it
+sensor arch on the top plate, the RS16 on the arch, and the tool on the
+UR5 flange: the OnRobot RG6, or on the offboard stack another tool. And what it
 starts beyond Clearpath's services: `husky_bringup`, the lidar.
 
 One file is the entry,
@@ -20,7 +20,7 @@ platform:
 **Why this is a package of its own.** Every link here hangs on a frame that only
 exists once the generator has built an a200 with a UR5 on it — `arm_0_tool0`,
 `top_plate_rear_mount`, `top_plate_front_mount`. A component package must not
-know those: `rg6_description` describes an RG6, which is the same hand on any
+know those: `rg6_description` describes an RG6, which is the same gripper on any
 arm, and it stayed unusable elsewhere for as long as it carried this robot's
 assembly. The dependency runs one way only — this package includes the gripper
 macro, the gripper package includes nothing from here.
@@ -32,7 +32,7 @@ macro, the gripper package includes nothing from here.
   a single bounding box would have walled up the whole rear) and an `<inertial>`
   of 6.21 kg. Until 2026-08-20 the link had no collision at all and MoveIt
   planned straight through it (R15); until 2026-08-31 no mass, so both
-  simulators carried a half-metre portal frame as 0.1 kg (R47).
+  engines carried a half-metre portal frame as 0.1 kg (R47).
 - **The lidar where robot.yaml measured it — one, the RS16 or the Qb2.** `robot.yaml` places the frame
   `lidar3d_0_mount_link`; the xacro argument `lidar_model` (default `rs16`) includes `urdf/lidars/<name>.urdf.xacro`,
   which hangs [rs16_description](../rs16_description/README.md)'s or
@@ -43,7 +43,7 @@ macro, the gripper package includes nothing from here.
 - **The a200's top chassis in its real colors**, `meshes/a200_top_chassis.dae`: Clearpath's mesh split into its
   parts by `a200_chassis_mesh.py`: the chassis #E29000, the emergency stop red, the power button and the key
   lock metallic silver, the status LEDs black (Clearpath's mesh has one greenish-yellow material for all of it).
-  `patch_a200_look` in [husky/setup](../setup/README.md) points the `top_chassis_link` visual here.
+  `patch_a200_look` in [husky/setup](../../setup/README.md) points the `top_chassis_link` visual here.
 - **The a200's indoor wheel with its real rims**, `meshes/a200_indoor_wheel.dae`, written by
   `a200_wheel_mesh.py`: Clearpath's indoor tire, shrunk radially to the measured rolling radius 0.1477 m (R58;
   Clearpath's reaches 0.1625 m) with its bead and width kept, on the a200-0553's rim from Clearpath's CAD (two
@@ -59,15 +59,15 @@ macro, the gripper package includes nothing from here.
   colored RealSense D435i (black acrylic front, gray camera modules, dark IR lenses in polished rims, the green IR
   emitter, the red-tinted RGB lens, the aluminum casing a light gray), registered onto `realsense2_description`'s
   `d435.dae` (one gray for the whole camera), so its frame and `clearpath_sensors_description`'s visual origin hold
-  unchanged; decimated to 23326 triangles, 1.5 MB. `patch_a200_look` in [husky/setup](../setup/README.md)
+  unchanged; decimated to 23326 triangles, 1.5 MB. `patch_a200_look` in [husky/setup](../../setup/README.md)
   points the D435 macro's visual here.
 - **The RG6's tool cable**, `meshes/rg6_cable.dae`, written by `rg6_cable_mesh.py`: a black M8 cable, 5.5 mm,
   from the outlet on the RG6's bracket round the wrist 3's -x side to the UR5's tool connector, with a straight plug
   on that end. The link `rg6_cable` hangs on `arm_0_tool0` in `tools/rg6.urdf.xacro`, as a visual alone; its route
   is drawn, not traced on the robot.
-- **A swappable end effector.** The xacro argument `end_effector` (default
+- **A swappable tool.** The xacro argument `end_effector` (default
   `rg6`) includes `urdf/tools/<name>.urdf.xacro`; `robot.yaml` passes none, so
-  the robot always gets its RG6. The offboard mock takes `end_effector:=<name>`.
+  the robot always gets its RG6. The offboard stack takes `end_effector:=<name>`.
   - `tools/rg6.urdf.xacro`: the RG6 at `arm_0_tool0`, without a mounting offset
     (the bracket screws onto the flange) and rotated by π, measured on the
     device rather than guessed.
@@ -76,7 +76,7 @@ macro, the gripper package includes nothing from here.
     `manipulators.arms[0].gripper` would give), its TCP and grasp frame on the
     tool axis, and the camera mount where the RG6 puts it. Placed, not measured.
   - A tool named after a gripper model of the robot contract
-    (`profiles/grippers/<name>.yaml`) is that hand: the mock serves its action,
+    (`profiles/grippers/<name>.yaml`) is that gripper: the mock serves its action,
     fits the SRDF to it and the stack's logic serves its model.
   - `tools/key_holder.urdf.xacro`: a printed holder with a Rittal double-bit
     key for control cabinets (meshes from mujoco-mia, primitives collide), TCP
@@ -120,7 +120,7 @@ macro, the gripper package includes nothing from here.
 ## Installation
 
 The robot builds it in its husky clone like the gripper workspace; the
-[installer](../setup/README.md) does that, and `robot.yaml` lists the result
+[installer](../../setup/README.md) does that, and `robot.yaml` lists the result
 under `system.ros2.workspaces`.
 
 ```bash
@@ -184,9 +184,9 @@ compared nothing.
 - [tools](../../../tools/README.md) — the RG6 model whose macro this file
   instantiates, and `rg6_moveit_patch`, which puts the gripper into the
   generated SRDF
-- [husky/setup](../setup/README.md) — `robot.yaml` (SSOT),
+- [husky/setup](../../setup/README.md) — `robot.yaml` (SSOT),
   the boot patcher and the installer that rolls this workspace out
-- [offboard](../../deploy/offboard/README.md) — the container that
+- [offboard](../../../deploy/offboard/README.md) — the container that
   reconstructs the same setup without a robot
 
 ## Versioning

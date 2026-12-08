@@ -1,4 +1,4 @@
-# lidar
+# husky_lidar
 
 The lidar of the Husky **a200-0553** — ONE, in the slot `lidar3d_0`: a RoboSense **RS-LiDAR-16**, or the lab's
 Blickfeld **Qb2** in its place. Their descriptions, their driver configuration and the point cloud, raw and without the
@@ -13,7 +13,7 @@ names from here, and neither from the other.
 ## Features
 
 - **Models and their drivers** (`husky_lidar.models`): a `LidarModel` names its driver, the device type the driver
-  knows it by, and the sweep a simulator casts in its stead (scan lines, azimuths, rate, blind zone).
+  knows it by, and the sweep an engine casts in its stead (scan lines, azimuths, rate, blind zone).
   `launch/lidar.launch.py` starts the driver of `model:=<name>` (without it the RS16, whose recording the container
   replays):
 
@@ -110,11 +110,11 @@ The driver replaying the RS16 recording in the offboard container is clearpath's
 
 ## Related
 
-- [rs16_description](src/rs16_description/README.md) — the RS16's macro
-- [qb2_description](src/qb2_description/README.md) — the Qb2's macro
+- [rs16_description](../rs16_description/README.md) — the RS16's macro
+- [qb2_description](../qb2_description/README.md) — the Qb2's macro
 - [husky_navigation](../../src/husky_navigation/README.md) — the scan and Nav2 on these points
 - [husky_extras_description](../../src/husky_extras_description/README.md) — `husky_bringup`, what robot.yaml starts
-- [robot-contract profile](../../robot/contract/src/clair/robot/contract/profiles/bindings/a200_0553.ros2.yaml) —
+- [robot-contract profile](../../../robot/contract/src/clair/robot/contract/profiles/bindings/a200_0553.ros2.yaml) —
   the topics as clients see them
 
 ## Versioning

@@ -321,7 +321,7 @@ Three building blocks close the gap, all from the installer (optional steps):
 Both live under `/usr/local/share/cockpit`, which Cockpit searches before
 `/usr/share` — and both are optional steps of the installer, not services.
 
-- The [`cockpit-ros2-diagnostics`](../cockpit-diagnostics/README.md) fork goes to `ros2-diagnostics/` and adds the
+- The [`ros2-diagnostics`](../cockpit-diagnostics/README.md) fork goes to `ros2-diagnostics/` and adds the
   manipulator panel to the diagnostics tree. It **shadows** the apt plugin under `/usr/share`, which is why the
   directory name has to be exactly that one.
 - [`cockpit-robot-tools`](../cockpit-tools/README.md) goes to
@@ -514,7 +514,7 @@ compile.
   addresses its file under `platform.extras.urdf` and its bringup under `platform.extras.launch`
 - [husky_lidar](../src/husky_lidar/README.md) — the lidar's models, driver and self filter, which that bringup starts
 - [husky_ur_state](../src/husky_ur_state/README.md) — arm state and controller modes
-- [cockpit-ros2-diagnostics](../cockpit-diagnostics/README.md) — the panel that displays these diagnostics
+- [ros2-diagnostics](../cockpit-diagnostics/README.md) — the panel that displays these diagnostics
 - [cockpit-robot-tools](../cockpit-tools/README.md) — the Cockpit page *Roboter-Werkzeuge*, deployed by the same
   installer
 

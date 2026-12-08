@@ -26,7 +26,7 @@ ros2 run husky_bt_joy bt_joy_pairing --ros-args -r __ns:=/a200_0553 -p window_s:
 Parameters: `window_s` (default 60), `teleop_config` (default `/etc/clearpath/platform/config/teleop_joy.yaml`, the
 generated file whose `joy_node` and `teleop_twist_joy_node` parameters the phone's chain takes).
 
-## Tests
+## Running Tests
 
 `tests/bt_joy/` at the repository root: the window, the HID gate, the reply the app parses, the phone's teleop
 parameters, and that the launch waits for the policy path the installer writes. ROS-free.

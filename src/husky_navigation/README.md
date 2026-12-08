@@ -1,10 +1,10 @@
 # husky_navigation
 
 Provides the mobile-base capability; locomotion remains outside the first manipulation milestone.
-See the [physical-intelligence architecture](../../docs/COGNITIVE-ARCHITECTURE.md).
+See the [Cognitive architecture](../../../docs/COGNITIVE-ARCHITECTURE.md).
 
 Navigation layer of the Husky **a200-0553**: the 2D scan on the RoboSense RS-LiDAR-16's points, and Nav2. Runs in
-the offboard container against the mock platform **and** onboard on the real robot — same configuration. The sensor
+the offboard container against a simulated plant **and** onboard on the real robot — same configuration. The sensor
 itself — models, driver, self filter — is [husky_lidar](../../src/husky_lidar/README.md).
 
 ## Features
@@ -133,7 +133,7 @@ The end-to-end tests against the driving base in the offboard container live in 
 
 - [husky_lidar](../../src/husky_lidar/README.md) — the sensor the scan is derived from
 - [Design spec](../../docs/superpowers/specs/2026-08-22-nav2-rs16-design.md)
-- [robot-contract profile](../../robot/contract/src/clair/robot/contract/profiles/bindings/a200_0553.ros2.yaml)
+- [robot-contract profile](../../../robot/contract/src/clair/robot/contract/profiles/bindings/a200_0553.ros2.yaml)
 
 ## Versioning
 

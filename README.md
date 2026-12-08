@@ -6,7 +6,7 @@ ROS 2 Jazzy packages, configuration and installer for the Clearpath Husky A200 `
 
 | Path | Type | Contents |
 |---|---|---|
-| `src/husky_extras_description` | ament_cmake | URDF extras: sensor arch, end effector, lidar mount, charging port |
+| `src/husky_extras_description` | ament_cmake | URDF extras: sensor arch, tool, lidar mount, charging port |
 | `src/husky_bringup` | ament_cmake | Launch file for `platform.extras.launch`: the lidar chain |
 | `src/husky_bt_joy` | ament_python | The phone as Bluetooth joystick: BlueZ pairing agent, its teleop chain |
 | `src/husky_manipulator_diagnostics` | ament_python | UR5 + RG6 as `diagnostic_msgs` for Cockpit/`diagnostics_agg` |
@@ -32,7 +32,7 @@ ROS 2 Jazzy packages, configuration and installer for the Clearpath Husky A200 `
 | `platform.extras.launch` | `husky_bringup`'s `lidar.launch.py` (`lidar_model`), `husky_bt_joy`'s `bt_joy.launch.py` |
 | `system.ros2.middleware` | `rmw_zenoh_cpp` |
 
-## Dependencies
+## Tech Stack
 
 Run time, not in this repository: `rg6_description`, `rg6_control`, `gripper_control`, `tool_description`
 (workspace `/home/robot/tools`); `rslidar_sdk`, `pointcloud_to_laserscan`, `nav2_bringup`, `slam_toolbox`,
@@ -59,7 +59,7 @@ cd ~/husky && colcon build --packages-select husky_extras_description husky_brin
   husky_moveit_config
 ```
 
-## Tests
+## Running Tests
 
 ```bash
 uv sync

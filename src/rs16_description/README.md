@@ -12,6 +12,6 @@ window and cable gland of RoboSense's CAD model, each in its own color; `rs16_me
 longer in the repo) wrote it from `RS16.stp` (robosense.ai, Downloads, "RS-LiDAR-16 3D Model"), which is not in the
 repo.
 
-This package describes the SENSOR and nothing else, like `rg6_description` the hand. Where it is mounted is the
+This package describes the SENSOR and nothing else, like `rg6_description` the gripper. Where it is mounted is the
 robot's: on the a200-0553, `robot.yaml` places the frame `lidar3d_0_mount_link` and
 [husky_extras_description](../husky_extras_description/README.md) hangs `rs16` on it with `name="lidar3d_0"`.

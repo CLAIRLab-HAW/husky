@@ -189,7 +189,7 @@ The complete safety handling now lives in `robot_state_helper` (called from
 
 ## Installation
 
-On the robot the [installer](../setup/README.md) builds it in the husky clone and installs the boot service. By
+On the robot the [installer](../../setup/README.md) builds it in the husky clone and installs the boot service. By
 hand:
 
 ```bash
@@ -266,9 +266,9 @@ workspace formats with black and runs no other linter.
 
 ## Related
 
-- [husky/setup](../setup/README.md) — the installer that
+- [husky/setup](../../setup/README.md) — the installer that
   ships this as `clearpath-custom-ur-state-manager`
-- [plan-bridge](../../robot/motion-server/README.md) — translates `/motion/arm_cmd`
+- [clair-motion-server](../../../robot/motion-server/README.md) — translates `/motion/arm_cmd`
   into these services
 
 ## Versioning

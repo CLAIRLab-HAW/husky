@@ -1,9 +1,9 @@
-# Cockpit ROS 2 Diagnostics
+# ros2-diagnostics — Cockpit ROS 2 Diagnostics
 
 > **Fork note (CLAIRLab, HAW Hamburg).** This is a fork of
 > [clearpathrobotics/cockpit-ros2-diagnostics](https://github.com/clearpathrobotics/cockpit-ros2-diagnostics)
-> that adds a [Manipulator panel](#manipulator-panel) for the arm and the end
-> effector, an [out-of-service level and severity overrides](#severity-out-of-service-and-overrides),
+> that adds a [Manipulator panel](#manipulator-panel) for the arm and the
+> gripper, an [out-of-service level and severity overrides](#severity-out-of-service-and-overrides),
 > and a [German translation](#translations). Everything else is unchanged and
 > upstream stays the merge base.
 
@@ -86,7 +86,7 @@ nothing at all.
 ## Features
 
 - **ROS 2 diagnostics as a Cockpit panel**, fed from the foxglove bridge.
-- **Manipulator panel** for the arm and the end effector (fork addition).
+- **Manipulator panel** for the arm and the gripper (fork addition).
 - **An out-of-service level**: a deliberately powered-off arm reads grey, not red — encoded as OK plus
   `display=inactive` so third-party consumers and the aggregator's rollups keep working.
 - **Severity overrides** per entry.

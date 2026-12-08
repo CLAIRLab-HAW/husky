@@ -28,7 +28,7 @@ On the robot `clearpath-custom-manipulator-diagnostics.service` starts it (husky
 hung off `clearpath-manipulators` so it restarts with the arm driver. Operation and checks:
 [setup/README.md](../../setup/README.md).
 
-## Tests
+## Running Tests
 
 `tests/manipulator_diagnostics/` at the repository root, ROS-free: every verdict, including the cases measured on
 the a200-0553.
