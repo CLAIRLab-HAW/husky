@@ -1,4 +1,4 @@
-# Nav2 parameters of the a200-0553.
+# Nav2 parameters of the a200.
 #
 # navigation.launch.py puts this file under the robot's namespace (Nav2's RewrittenYaml, root_key) and spells the
 # namespace in for <robot_namespace> (ReplaceString): parameters outside the namespace do not take effect, the nodes

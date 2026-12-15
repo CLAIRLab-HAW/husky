@@ -3,7 +3,7 @@
 Provides the mobile-base capability; locomotion remains outside the first manipulation milestone.
 See the [Cognitive architecture](../../../docs/COGNITIVE-ARCHITECTURE.md).
 
-Navigation layer of the Husky **a200-0553**: the 2D scan on the RoboSense RS-LiDAR-16's points, and Nav2. Runs in
+Navigation layer of the Husky **a200**: the 2D scan on the RoboSense RS-LiDAR-16's points, and Nav2. Runs in
 the offboard container against a simulated plant **and** onboard on the real robot — same configuration. The sensor
 itself — models, driver, self filter — is [husky_lidar](../../src/husky_lidar/README.md).
 

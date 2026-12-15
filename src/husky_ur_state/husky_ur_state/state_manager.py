@@ -5,7 +5,7 @@ It keeps the std_srvs/Trigger API (prepare / recover / ensure_ready / power_off)
 for its callers and delegates to the helper's SetMode action, which powers on, releases the brakes, unlocks a protective
 stop, restarts safety and (re)starts ExternalControl itself.  An E-stop is only reported, never released by software.
 
-What the helper does not cover, the adapter adds (a200-0553): the CB3's wait of >=5 s after a protective stop before an
+What the helper does not cover, the adapter adds (a200): the CB3's wait of >=5 s after a protective stop before an
 unlock, verification + retry after every SetMode against the CB3's brake-release p-stop (``_bringup``), priming the
 helper's mode topics (``_prime_state_helper``), a controller release before the mode cycle
 (``_release_command_controllers``) and a dashboard fallback for the latched program status. All names are parameters.

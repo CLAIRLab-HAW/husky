@@ -1,6 +1,6 @@
 # husky_lidar
 
-The lidar of the Husky **a200-0553** — ONE, in the slot `lidar3d_0`: a RoboSense **RS-LiDAR-16**, or the lab's
+The lidar of the Husky **a200** — ONE, in the slot `lidar3d_0`: a RoboSense **RS-LiDAR-16**, or the lab's
 Blickfeld **Qb2** in its place. Their descriptions, their driver configuration and the point cloud, raw and without the
 robot's own body. Runs in the offboard container (the RS16 against a recording, either one cast by a sim plant) **and**
 onboard on the real robot — same configuration, same driver. A model is an entry in `husky_lidar.models`, its driver

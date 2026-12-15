@@ -1,4 +1,4 @@
-"""The a200-0553's lidar: its models, their drivers, the sensor's names, its self filter.
+"""The a200's lidar: its models, their drivers, the sensor's names, its self filter.
 
 The sensor path and nothing that consumes it.  Navigation derives its 2D scan from these points, perception reads them
 as they are; both import from here, and neither from the other.  The modules hold the decisions ROS-free, so that they

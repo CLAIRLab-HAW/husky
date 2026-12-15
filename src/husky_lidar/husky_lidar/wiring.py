@@ -12,7 +12,7 @@ outside the namespace, or a driver that publishes absolute names, needs it.
 from __future__ import annotations
 
 #: The frame the model's macro puts at the optical center (``rs16_description``: ``lidar3d_0_laser`` on the
-#: a200-0553) and that the driver writes into every PointCloud2.  If the two diverge, tf2 does not find the cloud and
+#: a200) and that the driver writes into every PointCloud2.  If the two diverge, tf2 does not find the cloud and
 #: does not report it.
 LIDAR_FRAME = "lidar3d_0_laser"
 

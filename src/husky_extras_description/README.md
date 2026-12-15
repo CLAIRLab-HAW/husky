@@ -1,6 +1,6 @@
 # husky_extras_description
 
-The URDF extras of the **a200-0553**: everything this particular robot has that
+The URDF extras of the **a200**: everything this particular robot has that
 neither Clearpath's own description nor a component package knows about — the
 sensor arch on the top plate, the RS16 on the arch, and the tool on the
 UR5 flange: the OnRobot RG6, or on the offboard stack another tool. And what it
@@ -46,7 +46,7 @@ macro, the gripper package includes nothing from here.
   `patch_platform_visuals` in [husky/setup](../../setup/README.md) points the `top_chassis_link` visual here.
 - **The a200's indoor wheel with its real rims**, `meshes/a200_indoor_wheel.dae`, written by
   `a200_wheel_mesh.py`: Clearpath's indoor tire, shrunk radially to the measured rolling radius 0.1477 m (R58;
-  Clearpath's reaches 0.1625 m) with its bead and width kept, on the a200-0553's rim from Clearpath's CAD (two
+  Clearpath's reaches 0.1625 m) with its bead and width kept, on the a200's rim from Clearpath's CAD (two
   pressed halves, the keyed hub and the hub plate), dark gray with a metallic sheen. The outer face lies on +y like
   Clearpath's mesh. `patch_platform_visuals` points the indoor wheel macro's visual here; the collision cylinder stays at
   the nominal 0.1651 m. The CAD export the rim comes from is not in the repo (see License).

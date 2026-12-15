@@ -2,7 +2,7 @@
 # shutdown.sh - drive the robot arm into the pose "packed" and shut the
 #               installation down in a controlled way.
 #
-# Runs DIRECTLY on the robot PC (a200-0553) against the local ROS 2 graph. Sequence:
+# Runs DIRECTLY on the robot PC (a200) against the local ROS 2 graph. Sequence:
 #   1. make the arm ready              (ur_state_manager/prepare, idempotent)
 #   2. switch to trajectory mode       (ur_controller_mode_manager/mode/trajectory,
 #                                       so that the JTC accepts the goal)

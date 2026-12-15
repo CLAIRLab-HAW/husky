@@ -1,6 +1,6 @@
 # husky_manipulator_diagnostics
 
-The a200-0553's UR5 (CB3) and OnRobot RG6 as `diagnostic_msgs` on `/a200_0553/diagnostics`, the topic Clearpath's
+The a200's UR5 (CB3) and OnRobot RG6 as `diagnostic_msgs` on `/a200_0553/diagnostics`, the topic Clearpath's
 `diagnostic_aggregator` reads. Without it the manipulator is missing from `diagnostics_agg` and so from Cockpit: the
 generator writes no analyzers for it, the arm's `controller_manager` publishes into the manipulators namespace, and
 the driver and the gripper bridge report in their own message types. Why each status is judged the way it is stands
@@ -32,4 +32,4 @@ hung off `clearpath-manipulators` so it restarts with the arm driver. Operation 
 ## Running Tests
 
 `tests/manipulator_diagnostics/` at the repository root, ROS-free: every verdict, including the cases measured on
-the a200-0553.
+the a200.

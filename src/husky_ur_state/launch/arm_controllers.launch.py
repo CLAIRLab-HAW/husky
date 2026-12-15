@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Loads the additional arm controllers into the manipulators controller_manager
-and starts the controller mode manager (a200-0553).
+and starts the controller mode manager (a200).
 
   1. A wrapper loads the broadcasters (ft/tcp_pose/speed_scaling) ACTIVE and the
      command controllers (freedrive/forward/passthrough) --inactive, both from

@@ -13,5 +13,5 @@ longer in the repo) wrote it from `RS16.stp` (robosense.ai, Downloads, "RS-LiDAR
 repo.
 
 This package describes the SENSOR and nothing else, like `rg6_description` the gripper. Where it is mounted is the
-robot's: on the a200-0553, `robot.yaml` places the frame `lidar3d_0_mount_link` and
+robot's: on the a200, `robot.yaml` places the frame `lidar3d_0_mount_link` and
 [husky_extras_description](../husky_extras_description/README.md) hangs `rs16` on it with `name="lidar3d_0"`.

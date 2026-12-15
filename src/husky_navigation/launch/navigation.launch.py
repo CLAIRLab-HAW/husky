@@ -1,4 +1,4 @@
-"""Nav2 for the a200-0553.
+"""Nav2 for the a200.
 
 namespace:=<ns>       the robot's namespace, robot.yaml's system.ros2.namespace; every node runs in it
 localization:=none    static_transform_publisher supplies map ─▶ odom

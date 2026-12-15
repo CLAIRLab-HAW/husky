@@ -1,4 +1,4 @@
-# Additional arm controllers for the UR5 (a200-0553) that Clearpath does NOT generate. They are loaded by
+# Additional arm controllers for the UR5 (a200) that Clearpath does NOT generate. They are loaded by
 # arm_controllers.launch.py with the controller_manager spawner into the EXISTING manipulators controller_manager:
 #   - broadcasters -> ACTIVE (they do not collide).
 #   - command controllers (freedrive/forward/passthrough) -> --inactive (they claim the same command interfaces as

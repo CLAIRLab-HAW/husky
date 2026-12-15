@@ -1,6 +1,6 @@
 # husky_moveit_config
 
-What of the a200-0553's MoveIt configuration the Clearpath generator does not write -- the counterpart of MARWIN 5's
+What of the a200's MoveIt configuration the Clearpath generator does not write -- the counterpart of MARWIN 5's
 `marwin_moveit_config`, but only its viewing half. The configuration `move_group` runs with (SRDF, kinematics,
 controllers, limits) is generated from [`setup/config/robot.yaml`](../../setup/config/robot.yaml) on the robot and on
 the offboard stack alike; a static copy of it here would be a second truth beside it.

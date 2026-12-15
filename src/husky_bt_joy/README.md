@@ -1,6 +1,6 @@
 # husky_bt_joy
 
-Echo for Android as the a200-0553's Bluetooth joystick. The robot has Bluetooth but no screen, so a phone's pairing
+Echo for Android as the a200's Bluetooth joystick. The robot has Bluetooth but no screen, so a phone's pairing
 request waits for an agent that never answers; `bt_joy_pairing` is that agent, and a narrow one. Why it is gated the
 way it is stands in the module docstring of `husky_bt_joy/pairing.py`.
 

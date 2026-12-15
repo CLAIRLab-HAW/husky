@@ -1,4 +1,4 @@
-"""Navigation layer of the a200-0553.
+"""Navigation layer of the a200.
 
 ROS-FREE.  This package holds the decisions (topic and frame names, the scan's parameters, the synthetic map), not the
 nodes -- so that they can be checked on the Mac without ROS.  The launch files in the repo's ``launch/`` import from

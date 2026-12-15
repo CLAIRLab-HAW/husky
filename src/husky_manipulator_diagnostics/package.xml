@@ -3,7 +3,7 @@
 <package format="3">
   <name>husky_manipulator_diagnostics</name>
   <version>0.1.0</version>
-  <description>The a200-0553's UR5 and OnRobot RG6 as diagnostic_msgs on the topic Clearpath's diagnostic_aggregator
+  <description>The a200's UR5 and OnRobot RG6 as diagnostic_msgs on the topic Clearpath's diagnostic_aggregator
     reads, so the manipulator appears in Cockpit and diagnostics_agg. Started by husky/setup's
     clearpath-custom-manipulator-diagnostics.service.</description>
   <maintainer email="hannes.voss@haw-hamburg.de">Hannes Voss</maintainer>

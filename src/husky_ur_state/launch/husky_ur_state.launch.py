@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Starts the arm state management for the a200-0553.
+"""Starts the arm state management for the a200.
 
 The nodes:
   * dashboard_client (ur_robot_driver)   - dashboard services (TCP 29999). In the
@@ -16,7 +16,7 @@ The nodes:
     Trigger API (prepare/recover/ensure_ready/power_off) and delegates to the
     SetMode action of the robot_state_helper.
 
-The defaults fit the UR5 (CB3) on the a200-0553 (headless_mode, manipulators namespace). Overridable by launch
+The defaults fit the UR5 (CB3) on the a200 (headless_mode, manipulators namespace). Overridable by launch
 argument.
 """
 
@@ -64,8 +64,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "headless_mode",
                 default_value="true",
-                description="true -> ExternalControl via resend_robot_program "
-                "(the Clearpath default on the a200-0553).",
+                description="true -> ExternalControl via resend_robot_program (the Clearpath default on the a200).",
             ),
             DeclareLaunchArgument(
                 "start_dashboard_client",

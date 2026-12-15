@@ -1,4 +1,4 @@
-"""The a200-0553's lidar and its scan, as robot.yaml starts them.
+"""The a200's lidar and its scan, as robot.yaml starts them.
 
 robot.yaml's ``platform.extras.launch`` names this file with ``lidar_model`` and ``namespace``; Clearpath's
 clearpath-platform-extras service runs it.  It includes husky_navigation's ``scan.launch.py``, which includes

@@ -1,4 +1,4 @@
-"""The patcher that fits Clearpath's Realsense macros to the a200-0553's camera.
+"""The patcher that fits Clearpath's Realsense macros to the a200's camera.
 
 The D435 fixture is a COPY of ``clearpath_sensors_description``'s ``urdf/intel/d435.urdf.xacro`` as apt ships it; the
 second xacro is synthetic, shaped after the same mesh line.  Both are embedded rather than read from the workspace

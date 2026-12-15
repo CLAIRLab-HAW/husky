@@ -29,6 +29,6 @@ setup(
     zip_safe=True,
     maintainer="Hannes Voss",
     maintainer_email="hannes.voss@haw-hamburg.de",
-    description="The a200-0553's navigation layer: the lidar's 2D scan and Nav2.",
+    description="The a200's navigation layer: the lidar's 2D scan and Nav2.",
     license="MIT",
 )

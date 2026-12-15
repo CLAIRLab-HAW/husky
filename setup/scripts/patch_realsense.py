@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_realsense: fits Clearpath's Realsense macros to the a200-0553's camera.
+"""patch_realsense: fits Clearpath's Realsense macros to the a200's camera.
 
 The mesh URIs go from ``file://$(find realsense2_description)`` to ``package://``: the foxglove_bridge's
 ``asset_uri_allowlist`` serves only ``package://``, so without it the camera model is missing from Foxglove.  Neither
@@ -39,7 +39,7 @@ MARKER = "<!-- husky-custom-setup:a200_look_patch -->"
 MESH_URI_OLD = "file://$(find realsense2_description)"
 MESH_URI_NEW = "package://realsense2_description"
 
-#: The D435 visual's mesh once the URI is rewritten, and the a200-0553's colored D435 in ``husky_extras_description``,
+#: The D435 visual's mesh once the URI is rewritten, and the a200's colored D435 in ``husky_extras_description``,
 #: in the same frame.
 D435_MESH_OLD = '<mesh filename="package://realsense2_description/meshes/d435.dae" />'
 D435_MESH_NEW = '<mesh filename="package://husky_extras_description/meshes/d435.dae" />'

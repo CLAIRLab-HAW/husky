@@ -3,7 +3,7 @@
 <package format="3">
   <name>husky_lidar</name>
   <version>0.2.0</version>
-  <description>The a200-0553's lidar: its models (RS16, Qb2) and their drivers, the sensor's names, and the self filter
+  <description>The a200's lidar: its models (RS16, Qb2) and their drivers, the sensor's names, and the self filter
     that drops the robot's own points.</description>
   <maintainer email="hannes.voss@haw-hamburg.de">Hannes Voss</maintainer>
   <license>MIT</license>

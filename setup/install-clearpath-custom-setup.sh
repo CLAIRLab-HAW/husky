@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# All-in-one installer for the Clearpath a200-0553 custom setup + OnRobot RG6.
+# All-in-one installer for the Clearpath a200 custom setup + OnRobot RG6.
 #
 # Does all of this in one go, in this order ("optional" = it asks first):
 #   - clone the husky repo to ~/husky and the tools repo to ~/tools (or pull them), FIRST, because everything this

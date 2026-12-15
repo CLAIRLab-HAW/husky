@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <!--
-  The OnRobot RG6 on the UR5's flange: the a200-0553's tool unless clearpath_extras.urdf.xacro is given another one
+  The OnRobot RG6 on the UR5's flange: the a200's tool unless clearpath_extras.urdf.xacro is given another one
   (end_effector:=<name>). Every tool file under tools/ provides the same two frames the rest of the robot relies on:
   its gripper hangs on arm_0_tool0, and rg6_onrobot_rg6_base_link is where robot.yaml mounts the wrist camera.
 

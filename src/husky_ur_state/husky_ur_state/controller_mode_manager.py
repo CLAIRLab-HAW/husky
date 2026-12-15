@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Switches the arm controllers per use case (UR5 on the a200-0553).
+"""Switches the arm controllers per use case (UR5 on the a200).
 
 ONE controller_manager hosts all controllers.  The command controllers claim the same command interfaces and exclude
 one another, so they mostly lie INACTIVE; a std_srvs/Trigger service per "mode" activates the target controller and

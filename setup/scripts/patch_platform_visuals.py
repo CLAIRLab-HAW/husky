@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_platform_visuals: makes Clearpath's platform look like the a200-0553 -- rims outward and real, its colors.
+"""patch_platform_visuals: makes Clearpath's platform look like the a200 -- rims outward and real, its colors.
 
 The right wheels' visual is turned by pi about z: the indoor wheel mesh is one-sided along the axle, and the real
 Husky mounts the same wheel turned, not mirrored, so the tread runs the right way.  The visuals of the indoor wheel
@@ -52,7 +52,7 @@ CHASSIS_VISUAL_RX = re.compile(
     r'(<link name="top_chassis_link">\s*<visual>(?:(?!</visual>).)*?\n)([ \t]*)' + re.escape(CHASSIS_MESH_OLD), re.S
 )
 
-#: The indoor wheel visual's mesh as ``indoor.urdf.xacro`` ships it, and the a200-0553's wheel in
+#: The indoor wheel visual's mesh as ``indoor.urdf.xacro`` ships it, and the a200's wheel in
 #: ``husky_extras_description``: Clearpath's tire at the measured tread radius on the real rims.
 WHEEL_MESH_OLD = '<mesh filename="package://clearpath_platform_description/meshes/a200/wheels/indoor.dae" />'
 WHEEL_MESH_NEW = '<mesh filename="package://husky_extras_description/meshes/a200_indoor_wheel.dae" />'
@@ -142,7 +142,7 @@ def patch_chassis_text(content):
 
 
 def patch_wheel_mesh_text(content):
-    """Point the visual of the indoor wheel macro at the a200-0553's wheel mesh (:func:`_swap`); it matches with the
+    """Point the visual of the indoor wheel macro at the a200's wheel mesh (:func:`_swap`); it matches with the
     visual origin turned or not, so the order of the two does not matter."""
     return _swap(content, WHEEL_VISUAL_RX, WHEEL_MESH_NEW, "wheel visual mesh(es)")
 
@@ -186,7 +186,7 @@ def targets(share):
     """``(path, edits)`` for every file this patcher edits in one share directory."""
     package = os.path.join(share, PACKAGE)
     turn = (patch_wheel_text, "the right wheels' visual turned by pi about z")
-    rims = (patch_wheel_mesh_text, "the indoor wheel mesh swapped for the a200-0553's rims and tread radius")
+    rims = (patch_wheel_mesh_text, "the indoor wheel mesh swapped for the a200's rims and tread radius")
     wheels = [
         (os.path.join(package, XACRO_REL.format(variant=v)), [turn, rims] if v == "indoor" else [turn])
         for v in VARIANTS

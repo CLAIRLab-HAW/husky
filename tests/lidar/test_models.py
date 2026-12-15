@@ -1,6 +1,6 @@
 """The model registry, and the robot naming one of its models.
 
-robot.yaml names the a200-0553's ONE lidar (``platform.extras.launch``, ``lidar_model``); the container's sim plants
+robot.yaml names the a200's ONE lidar (``platform.extras.launch``, ``lidar_model``); the container's sim plants
 read it there through :func:`~husky_lidar.models.robot_model`.  Needs neither ROS nor Docker.
 """
 

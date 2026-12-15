@@ -1,6 +1,6 @@
 """The readiness decisions of ``husky_ur_state``, without an arm.
 
-These are the cases nobody wants to provoke on the a200-0553: emergency stop, protective stop, safety violation, an
+These are the cases nobody wants to provoke on the a200: emergency stop, protective stop, safety violation, an
 arm powered on but with ExternalControl paused.  A unit test is not a formality here, it is the only practical way to
 walk through them at all -- and every one of them decides whether the node reaches for the real UR5.
 

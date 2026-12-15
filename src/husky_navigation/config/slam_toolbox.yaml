@@ -1,4 +1,4 @@
-# slam_toolbox (online_async) for the a200-0553.
+# slam_toolbox (online_async) for the a200.
 #
 # For MAPPING, not for driving: `nav localization:=slam`.  Afterwards save
 # the map and in normal operation drive against it with localization:=amcl:

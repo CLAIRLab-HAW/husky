@@ -16,7 +16,7 @@ from collections.abc import Iterable
 from typing import NamedTuple
 
 #: Mode names and their controllers, as parallel arrays -- the node exposes both as parameters, these are the
-#: defaults for the a200-0553.  Two lists rather than one mapping because ROS 2 parameters have no dict type.
+#: defaults for the a200.  Two lists rather than one mapping because ROS 2 parameters have no dict type.
 DEFAULT_MODE_NAMES = ("trajectory", "freedrive", "forward_position", "forward_velocity", "passthrough")
 DEFAULT_MODE_CONTROLLERS = (
     "arm_0_joint_trajectory_controller",

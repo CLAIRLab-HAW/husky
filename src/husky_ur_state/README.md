@@ -1,6 +1,6 @@
 # husky_ur_state
 
-Manages the state of an **already connected** UR5 (CB3) on the `a200-0553`:
+Manages the state of an **already connected** UR5 (CB3) on the `a200`:
 make the arm ready for operation and restore it after a safety violation.
 
 > **A thin adapter over `robot_state_helper`.** The state machine itself is the official
@@ -156,11 +156,11 @@ The complete safety handling now lives in `robot_state_helper` (called from
 
   Check with `ros2 service list | grep dashboard`.
 
-  > On a200-0553 the `husky/setup` installer optionally starts the `dashboard_client`
+  > On the a200 the `husky/setup` installer optionally starts the `dashboard_client`
   > as its own boot service (`clearpath-custom-ur-dashboard.service`). If it is already running through that,
   > start this launch with `start_dashboard_client:=false` so that two dashboard clients do
   > not connect to port 29999 at the same time.
-- `headless_mode: true` (Clearpath default on a200-0553) → `robot_state_helper` sends
+- `headless_mode: true` (Clearpath default on the a200) → `robot_state_helper` sends
   ExternalControl via `io_and_status_controller/resend_robot_program`. With
   `headless_mode: false` it uses the dashboard `play` instead.
 
@@ -200,7 +200,7 @@ source install/setup.bash
 
 `ur_dashboard_msgs` comes with the `ur_robot_driver` stack (present on the a200-0553).
 
-> On a200-0553 the `husky/setup` installer optionally does this automatically:
+> On the a200 the `husky/setup` installer optionally does this automatically:
 > it builds this package and installs `clearpath-custom-ur-state-manager.service` (starts the
 > manager at boot, `start_dashboard_client:=false`, since the `dashboard_client`
 > runs via `clearpath-custom-ur-dashboard.service`).

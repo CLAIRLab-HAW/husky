@@ -1,6 +1,6 @@
 # Husky
 
-The custom setup of the Clearpath a200-0553: an installer that sets up the boot services, udev rules, the network and
+The custom setup of the Clearpath a200: an installer that sets up the boot services, udev rules, the network and
 the OnRobot RG6, plus the nodes Clearpath does not ship itself. `config/robot.yaml` is the single source of truth in all
 of this — `/etc/clearpath/robot.yaml` is a symlink to the repo clone.
 
@@ -42,7 +42,7 @@ manifest it belongs in one of those two; if it is not, somebody starts it.
   vehicle's loaded wheel radius under `base_footprint`) and `patch_platform_visuals` (the right wheels' visual turned
   by pi about z, so the one-sided indoor wheel mesh shows its rim outward on both sides; the indoor wheel's visual
   pointed at `husky_extras_description`'s wheel: Clearpath's tire at the measured 0.1477 m tread radius on the
-  a200-0553's real rims; the chassis visual pointed at its recolored mesh: #E29000, a red emergency stop, a silver
+  a200's real rims; the chassis visual pointed at its recolored mesh: #E29000, a red emergency stop, a silver
   power button and key lock).
   Five of the steps are calls to a root-owned copy under `/usr/local/bin`, so the boot service never runs code out of
   a directory a user can write to.
@@ -55,7 +55,7 @@ manifest it belongs in one of those two; if it is not, somebody starts it.
 
 ## Tech Stack
 
-Ubuntu + ROS 2 Jazzy on the Clearpath a200-0553, systemd, `rclpy`,
+Ubuntu + ROS 2 Jazzy on the Clearpath a200, systemd, `rclpy`,
 `ur_robot_driver`, Zenoh (`rmw_zenoh_cpp`). A bash installer, no configuration management.
 
 ## Installation
@@ -509,7 +509,7 @@ compile.
 - [tools](../../tools/README.md) — gripper model, MoveIt patch, and the gripper on both stages
   (`rg6_grip_bridge`, `gripper_sim`); one of the two workspaces `robot.yaml` lists, and the source of three files
   this installer deploys
-- [husky_extras_description](../src/husky_extras_description/README.md) — the a200-0553's URDF extras (sensor arch, RG6 mounting), the
+- [husky_extras_description](../src/husky_extras_description/README.md) — the a200's URDF extras (sensor arch, RG6 mounting), the
   other one; `robot.yaml`
   addresses its file under `platform.extras.urdf` and its bringup under `platform.extras.launch`
 - [husky_lidar](../src/husky_lidar/README.md) — the lidar's models, driver and self filter, which that bringup starts

@@ -1,4 +1,4 @@
-# rslidar_sdk configuration for a RoboSense lidar on the a200-0553.
+# rslidar_sdk configuration for a RoboSense lidar on the a200.
 #
 # The SHARED SOURCE for the mock plant and the robot and for every RoboSense model, never handed to the node
 # directly: husky_lidar.rslidar.render() resolves it, with lidar_type from the model (husky_lidar.models) and

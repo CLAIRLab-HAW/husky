@@ -10,7 +10,7 @@ to one keeps pointing at it.
     4. rg6-moveit-patch: the RG6 into the generated robot.srdf
     5. physics-patch: joint dynamics and inertials into the apt descriptions
     6. ride-height-patch: this vehicle's loaded wheel radius under base_footprint
-    7. platform-visuals-patch: the wheels and the chassis as on the a200-0553
+    7. platform-visuals-patch: the wheels and the chassis as on the a200
 
 Steps 5 to 7 edit what the Clearpath generator reads and step 4 what it writes, so step 4 runs last.  Every edit is
 idempotent, keeps a .bak and writes atomically; a missing file or key skips that change with a warning.
@@ -113,7 +113,7 @@ def run_root_tool(label, tool, args=(), *, missing):
 
 
 def run_realsense_patch(label):
-    """Step 2: fit the Realsense macros to the a200-0553's camera: mesh URIs, the D435's mesh and collision box.
+    """Step 2: fit the Realsense macros to the a200's camera: mesh URIs, the D435's mesh and collision box.
 
     See the header of ``scripts/patch_realsense.py``; the offboard image runs the same file."""
     return run_root_tool(
@@ -162,7 +162,7 @@ def run_ride_height_patch(label):
 
 
 def run_platform_visuals_patch(label):
-    """Step 7: make the wheels and the chassis look as on the a200-0553, before the generator runs.
+    """Step 7: make the wheels and the chassis look as on the a200, before the generator runs.
 
     See the header of ``scripts/patch_platform_visuals.py``."""
     return run_root_tool(

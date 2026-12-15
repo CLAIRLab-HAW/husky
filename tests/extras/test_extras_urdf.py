@@ -1,4 +1,4 @@
-"""The a200-0553's URDF extras: does the file still say what the rest of the workspace assumes it says?
+"""The a200's URDF extras: does the file still say what the rest of the workspace assumes it says?
 
 There is nothing to execute here -- the package is data -- so what the tests guard is the seam, and a seam is exactly
 what a move breaks:

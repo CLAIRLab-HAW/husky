@@ -3,7 +3,7 @@
 <package format="3">
   <name>husky_navigation</name>
   <version>0.2.0</version>
-  <description>The a200-0553's navigation layer: the 2D scan on the lidar's points, and Nav2.</description>
+  <description>The a200's navigation layer: the 2D scan on the lidar's points, and Nav2.</description>
   <maintainer email="hannes.voss@haw-hamburg.de">Hannes Voss</maintainer>
   <license>MIT</license>
 

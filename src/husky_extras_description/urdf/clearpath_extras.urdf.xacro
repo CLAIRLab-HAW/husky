@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <!--
-  Clearpath URDF extras for the a200-0553, pulled in by the Clearpath generator through robot.yaml:
+  Clearpath URDF extras for the a200, pulled in by the Clearpath generator through robot.yaml:
       platform:
         extras:
           urdf:

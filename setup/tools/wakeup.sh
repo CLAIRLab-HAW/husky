@@ -3,7 +3,7 @@
 #             rest pose "packed" back into the working pose ("home", by
 #             default from robot.yaml).
 #
-# Runs DIRECTLY on the robot PC (a200-0553) against the local ROS 2 graph. Sequence:
+# Runs DIRECTLY on the robot PC (a200) against the local ROS 2 graph. Sequence:
 #   1. resolve the target pose         (robot.yaml -> poses[name].joints)
 #   2. make the arm ready              (ur_state_manager/prepare - power on +
 #                                       release brakes; idempotent)
