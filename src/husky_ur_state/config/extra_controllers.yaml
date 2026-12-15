@@ -1,19 +1,15 @@
-# Additional arm controllers for the UR5 (a200-0553) that Clearpath does NOT
-# generate. They are loaded by arm_controllers.launch.py with the
-# controller_manager spawner into the EXISTING manipulators controller_manager:
+# Additional arm controllers for the UR5 (a200-0553) that Clearpath does NOT generate. They are loaded by
+# arm_controllers.launch.py with the controller_manager spawner into the EXISTING manipulators controller_manager:
 #   - broadcasters -> ACTIVE (they do not collide).
-#   - command controllers (freedrive/forward/passthrough) -> --inactive (they claim
-#     the same command interfaces as arm_0_joint_trajectory_controller -> they
-#     would collide when active). Switchable at runtime via
+#   - command controllers (freedrive/forward/passthrough) -> --inactive (they claim the same command interfaces as
+#     arm_0_joint_trajectory_controller -> they would collide when active). Switchable at runtime via
 #     ur_controller_mode_manager.
 #
-# The params are taken 1:1 from ur_robot_driver/config/ur_controllers.yaml, with
-# tf_prefix 'arm_0_' (instead of $(var tf_prefix)). The file is handed to the
-# spawner via --param-file. IMPORTANT (Jazzy format): every controller as a
-# '/**/<name>' wildcard node, and the 'type' stands INSIDE its 'ros__parameters'
-# (NOT as a separate controller_manager section with an FQN -> this way the
-# spawner picks up type + params correctly; the FQN/CM section was NOT adopted ->
-# "Failed loading").
+# The params are taken 1:1 from ur_robot_driver/config/ur_controllers.yaml, with tf_prefix 'arm_0_' (instead of
+# $(var tf_prefix)). The file is handed to the spawner via --param-file. IMPORTANT (Jazzy format): every controller as
+# a '/**/<name>' wildcard node, and the 'type' stands INSIDE its 'ros__parameters' (NOT as a separate
+# controller_manager section with an FQN -> this way the spawner picks up type + params correctly; the FQN/CM section
+# was NOT adopted -> "Failed loading").
 
 # ---- broadcaster params & types --------------------------------------------
 /**/force_torque_sensor_broadcaster:
