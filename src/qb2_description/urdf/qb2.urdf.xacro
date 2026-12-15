@@ -4,16 +4,13 @@
   ${name}_laser at the measurement origin, the frame blickfeld_qb2_ros2_driver stamps every PointCloud2 with.
   Called with name="lidar3d_0", both names are the RS16's: the Qb2 is its alternative in the same slot.
 
-  ${name}_link sits at the middle of the BACK face, where the four M4 threads are (datasheet 51204-ETR-v2.2), x out of
-  the front along the boresight, z up.  ${name}_laser is the device's own frame, which the driver hands on unrotated:
-  x right, y ahead, z up (docs.blickfeld.com, Qb2 coordinate system), hence the -90° about z, so the points land
-  where the sensor looks.  Its origin lies at half the housing's height and about 20 mm ahead of the back face: the
-  drawing puts it 33 mm behind the front of the 53 mm deep ST housing.  The drawing also cants the boresight some 5°
-  below the housing's datum; read off a figure and not measured, it is left out here (R88).
+  ${name}_link sits at the middle of the back face, on its M4 threads (datasheet 51204-ETR-v2.2), x along the
+  boresight, z up. ${name}_laser is the device's own frame (x right, y ahead, z up), hence the -90 deg about z; its
+  origin lies at half height, about 20 mm ahead of the back face. The boresight's cant below the datum is left out
+  (R88).
 
-  The housing is the Qb2 ST's, 111 x 75 x 53 mm (W x H x D), about 0.40 kg; the ETR variant is 83 mm deep and 0.535 kg
-  (R88: which one the lab has).  A box for visual and collision alike: Blickfeld's CAD is a STEP without a stated
-  license, and no mesh is derived from it yet.  The inertia is that of a homogeneous box of that mass.
+  The housing is the Qb2 ST's, 111 x 75 x 53 mm, about 0.40 kg (R88: ST or ETR). A box for visual and collision alike,
+  because Blickfeld's CAD carries no stated license; the inertia is that of a homogeneous box of that mass.
 -->
 <robot xmlns:xacro="http://ros.org/wiki/xacro">
   <xacro:macro name="qb2" params="name parent_link *origin">

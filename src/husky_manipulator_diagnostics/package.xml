@@ -16,7 +16,7 @@
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>std_msgs</exec_depend>
 
-  <!-- Without any of these three only the status that reads it reports the missing package; the node keeps running. -->
+  <!-- Without any of these only the status that reads it reports the missing package; the node keeps running. -->
   <exec_depend>controller_manager_msgs</exec_depend>
   <exec_depend>ur_dashboard_msgs</exec_depend>
   <exec_depend>ur_msgs</exec_depend>
