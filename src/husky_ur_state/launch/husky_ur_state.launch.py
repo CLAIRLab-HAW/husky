@@ -109,6 +109,7 @@ def generate_launch_description():
                 PythonLaunchDescriptionSource(
                     PathJoinSubstitution([FindPackageShare("husky_ur_state"), "launch", "arm_controllers.launch.py"])
                 ),
+                launch_arguments={"namespace": LaunchConfiguration("namespace")}.items(),
                 condition=IfCondition(load_arm_controllers),
             ),
             # Dashboard client from ur_robot_driver. Node name 'dashboard_client' in the manipulators namespace ─▶

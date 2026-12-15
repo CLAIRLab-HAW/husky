@@ -27,7 +27,10 @@ def generate_launch_description():
             ),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(str(SCAN_LAUNCH_PATH)),
-                launch_arguments={"lidar_model": LaunchConfiguration("lidar_model")}.items(),
+                launch_arguments={
+                    "namespace": LaunchConfiguration("namespace"),
+                    "lidar_model": LaunchConfiguration("lidar_model"),
+                }.items(),
             ),
         ]
     )

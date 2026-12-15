@@ -45,6 +45,7 @@ def generate_launch_description():
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(str(LAUNCH_PATH)),
                 launch_arguments={
+                    "namespace": LaunchConfiguration("namespace"),
                     "model": LaunchConfiguration("lidar_model"),
                     "pcap": LaunchConfiguration("pcap"),
                 }.items(),

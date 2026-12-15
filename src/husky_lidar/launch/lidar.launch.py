@@ -82,7 +82,10 @@ def _setup(context, *args, **kwargs):
         DRIVERS[model.driver](model, pcap, namespace),
         # The points without the robot's own body (the arch beside the sensor, the arm reaching out): what navigation's
         # scan and costmaps read.
-        IncludeLaunchDescription(PythonLaunchDescriptionSource(str(SELF_FILTER_LAUNCH_PATH))),
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(str(SELF_FILTER_LAUNCH_PATH)),
+            launch_arguments={"namespace": namespace}.items(),
+        ),
     ]
 
 
