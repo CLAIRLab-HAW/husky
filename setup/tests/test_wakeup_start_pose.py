@@ -73,7 +73,7 @@ def _run_motion_block(monkeypatch, feedback, *, check=True):
     }
     for name, value in values.items():
         monkeypatch.setenv(name, value)
-    source = re.search(r"^python3 - <<'PY'\n(.*?)^PY$", SCRIPT.read_text(), re.MULTILINE | re.DOTALL).group(1)
+    source = re.search(r"^python3 - <<'PY'[^\n]*\n(.*?)^PY$", SCRIPT.read_text(), re.MULTILINE | re.DOTALL).group(1)
     try:
         exec(compile(source, str(SCRIPT), "exec"), {})
     except SystemExit as exc:

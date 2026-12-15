@@ -35,7 +35,6 @@ set -euo pipefail
 # configuration
 # ---------------------------------------------------------------------------
 NS="${CLEARPATH_NS:-a200_0553}"
-MANIP_NS="${NS}/manipulators"
 ARM_TIME="${SHUTDOWN_ARM_TIME:-10.0}"
 GOAL_TIMEOUT="${SHUTDOWN_GOAL_TIMEOUT:-60}"
 
@@ -49,7 +48,7 @@ PACKED_JOINTS=(
    2.8355469703674316
   -3.193974320088522
    1.5455983877182007
-  -0.0000837484928349762
+  -0.00008374849428349762
 )
 ARM_JOINTS=(
   arm_0_shoulder_pan_joint
@@ -67,17 +66,18 @@ DO_SERVICES=1
 # ---------------------------------------------------------------------------
 # arguments
 # ---------------------------------------------------------------------------
-usage() { sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
+usage() { awk 'NR>1 && /^[^#]/{exit} NR>1{sub(/^# ?/,""); print}' "$0"; exit 0; }
 while [ $# -gt 0 ]; do
   case "$1" in
     -y|--yes)        DO_YES=1; shift ;;
     --no-poweroff)   DO_POWEROFF=0; shift ;;
     --no-services)   DO_SERVICES=0; shift ;;
-    --ns)            NS="$2"; MANIP_NS="${NS}/manipulators"; shift 2 ;;
+    --ns)            NS="$2"; shift 2 ;;
     -h|--help)       usage ;;
     *) echo "shutdown: unknown option: $1" >&2; exit 2 ;;
   esac
 done
+MANIP_NS="${NS}/manipulators"
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -91,14 +91,8 @@ run() { log "$*"; "$@"; }
 # ---------------------------------------------------------------------------
 # ROS environment
 # ---------------------------------------------------------------------------
-# The canonical entry point is /etc/clearpath/setup.bash: it sources the
-# jazzy setup, tools and - DECISIVELY - sets ROS_DOMAIN_ID and
-# RMW_IMPLEMENTATION (rmw_zenoh_cpp). Without the latter the script runs in
-# the ROS jazzy default (FastDDS) and is NOT in the same graph as the robot
-# stacks -> ros2 service call hangs ("waiting for service to
-# become available"). So try it BEFORE the bare /opt/ros path.
-# ROS setup scripts touch variables that are unbound under `set -u`
-# (e.g. AMENT_TRACE_SETUP_FILES) -> turn -u off while sourcing.
+# /etc/clearpath/setup.bash first: it sets ROS_DOMAIN_ID and the zenoh RMW, without which ros2 calls hang outside the
+# robot's graph. ROS setup scripts touch unbound variables, hence `set +u` while sourcing.
 if [ -f /etc/clearpath/setup.bash ]; then
   # shellcheck disable=SC1091
   set +u; source /etc/clearpath/setup.bash; set -u
@@ -128,19 +122,12 @@ TRAJ_MODE_SRV="/${MANIP_NS}/ur_controller_mode_manager/mode/trajectory"
 # ROS service helper: calls a std_srvs/Trigger and evaluates success.
 # ---------------------------------------------------------------------------
 call_trigger() {
-  # std_srvs/Trigger has an EMPTY request (only bool success + string message on
-  # the response) - pass no field. ros2 has no `service wait`, hence the hard
-  # timeout around it (service absent -> ros2 service call would hang).
-  local srv="$1" label="$2" timeout="${3:-30}"
-  local secs="${timeout%.*}"   # float -> int (e.g. 30.0 -> 30) for bash arithmetic
-  [ -z "$secs" ] && secs="$timeout"
+  # ros2 has no `service wait`, hence the hard timeout: an absent service would hang the call.
+  local srv="$1" label="$2" secs="$3"
   log "${label}: calling ${srv}"
-  # Catch the exit code of timeout DIRECTLY via `|| rc=$?` - NOT `|| true`
-  # inside the substitution and `rc=$?` afterwards: that reads the status of
-  # the assignment (always 0), which would make the 124 branch dead code.
   local out rc=0
-  # -k 5: the ros2 CLI (rmw_zenoh 0.2.10, ros2cli 0.32.12) ignores timeout's SIGTERM -- a `timeout 3` ran 97.9 s
-  # (measured on the robot 2026-09-29); SIGKILL after 5 s more, and timeout then exits 137 instead of 124.
+  # -k 5: the ros2 CLI ignores timeout's SIGTERM (test_ros2_timeouts.py); SIGKILL then exits 137 instead of 124.
+  # `|| rc=$?`, not `|| true`: rc has to carry timeout's status.
   out="$(timeout -k 5 "$((secs + 15))" ros2 service call "$srv" std_srvs/srv/Trigger 2>&1)" || rc=$?
   if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
     warn "${label}: timeout - service ${srv} not reachable."
@@ -159,13 +146,14 @@ call_trigger() {
 # 1. make the arm ready (idempotent)
 # ---------------------------------------------------------------------------
 log "step 1/6: preparing the arm (ur_state_manager/prepare)"
-call_trigger "$PREPARE_SRV" "prepare" 30.0 || warn "prepare not successful - continuing the attempt."
+call_trigger "$PREPARE_SRV" "prepare" 30 || warn "prepare not successful - continuing the attempt."
 
 # ---------------------------------------------------------------------------
 # 2. activate trajectory mode (otherwise the JTC rejects the goal)
 # ---------------------------------------------------------------------------
 log "step 2/6: activating trajectory mode (mode/trajectory)"
-call_trigger "$TRAJ_MODE_SRV" "mode/trajectory" 15.0 || warn "mode/trajectory not successful - attempting the movement anyway."
+call_trigger "$TRAJ_MODE_SRV" "mode/trajectory" 15 \
+  || warn "mode/trajectory not successful - attempting the movement anyway."
 
 # ---------------------------------------------------------------------------
 # 3. drive the arm to "packed" (absolute trajectory over the JTC)
@@ -181,8 +169,8 @@ ARM_JOINTS_CSV="$JN_CSV" \
 PACKED_JOINTS_CSV="$PJ_CSV" \
 ARM_TIME="$ARM_TIME" \
 GOAL_TIMEOUT="$GOAL_TIMEOUT" \
-python3 - <<'PY'
-import os, sys, time
+python3 - <<'PY' || die "parking the arm failed - shutdown ABORTED, the robot stays on."
+import os, sys
 import rclpy
 from rclpy.node import Node
 from rclpy.action import ActionClient
@@ -196,42 +184,39 @@ targets  = [float(s) for s in os.environ["PACKED_JOINTS_CSV"].split(",") if s.st
 arm_time = float(os.environ["ARM_TIME"])
 goal_to  = float(os.environ["GOAL_TIMEOUT"])
 
-if len(joints) != 6 or len(targets) != 6:
-    print(f"ERROR: need 6 joints/6 values, got {len(joints)}/{len(targets)}", file=sys.stderr)
-    sys.exit(2)
-
 def to_dur(s):
     sec = int(s); return Duration(sec=sec, nanosec=int(round((s-sec)*1e9)))
+
+def fail(node, msg):
+    print(f"ERROR: {msg}", file=sys.stderr)
+    node.destroy_node(); rclpy.shutdown(); sys.exit(1)
 
 rclpy.init()
 node = Node("shutdown_park")
 cli = ActionClient(node, FollowJointTrajectory, action)
 print(f"[shutdown] waiting for action server {action} ...", flush=True)
 if not cli.wait_for_server(timeout_sec=15.0):
-    print("ERROR: action server not reachable - is the JTC running?", file=sys.stderr)
-    node.destroy_node(); rclpy.shutdown(); sys.exit(1)
+    fail(node, "action server not reachable - is the JTC running?")
 
 traj = JointTrajectory()
 traj.joint_names = joints
 traj.points = [JointTrajectoryPoint(positions=targets, time_from_start=to_dur(arm_time))]
 goal = FollowJointTrajectory.Goal(); goal.trajectory = traj
-# The controller checks the end within goal_time 0.5 s (R82); the CB3 lags the 10 s fold into packed by more and
-# the goal failed with -5 (2026-11-11). The 0.01 rad band stays, only the time to settle into it is longer here.
+# The controller checks the end within goal_time 0.5 s (R82); the CB3 lags the 10 s fold into packed by more, and
+# the goal fails with -5. The 0.01 rad band stays, only the time to settle into it is longer here.
 goal.goal_time_tolerance = to_dur(5.0)
 print(f"[shutdown] sending trajectory to packed (travel time {arm_time}s)", flush=True)
 
 gh = cli.send_goal_async(goal)
 rclpy.spin_until_future_complete(node, gh, timeout_sec=15.0)
 if gh.result() is None or not gh.result().accepted:
-    print("ERROR: trajectory goal rejected (arm in trajectory mode? protective stop?)", file=sys.stderr)
-    node.destroy_node(); rclpy.shutdown(); sys.exit(1)
+    fail(node, "trajectory goal rejected (arm in trajectory mode? protective stop?)")
 
 rf = gh.result().get_result_async()
 rclpy.spin_until_future_complete(node, rf, timeout_sec=goal_to + 15.0)
 res = rf.result()
 if res is None:
-    print(f"ERROR: no result within {goal_to}s", file=sys.stderr)
-    node.destroy_node(); rclpy.shutdown(); sys.exit(1)
+    fail(node, f"no result within {goal_to}s")
 ec = res.result.error_code
 if ec == FollowJointTrajectory.Result.SUCCESSFUL:
     print(f"[shutdown] arm in packed (error_code={ec})", flush=True)
@@ -241,16 +226,12 @@ else:
     ok = 1
 node.destroy_node(); rclpy.shutdown(); sys.exit(ok)
 PY
-PARK_RC=$?
-if [ "$PARK_RC" -ne 0 ]; then
-  die "parking the arm failed (rc=${PARK_RC}) - shutdown ABORTED, the robot stays on."
-fi
 
 # ---------------------------------------------------------------------------
 # 4. power the arm down
 # ---------------------------------------------------------------------------
 log "step 4/6: powering the arm down (ur_state_manager/power_off)"
-call_trigger "$POWER_OFF_SRV" "power_off" 30.0 || warn "power_off not successful - the brakes engage mechanically anyway."
+call_trigger "$POWER_OFF_SRV" "power_off" 30 || warn "power_off not successful - the brakes engage mechanically anyway."
 
 # ---------------------------------------------------------------------------
 # 5. stop the platform services
@@ -258,7 +239,7 @@ call_trigger "$POWER_OFF_SRV" "power_off" 30.0 || warn "power_off not successful
 if [ "$DO_SERVICES" -eq 1 ]; then
   log "step 5/6: stopping the platform services (clearpath-manipulators, clearpath-robot)"
   for u in clearpath-manipulators.service clearpath-robot.service; do
-    if systemctl list-unit-files 2>/dev/null | grep -q "^${u}"; then
+    if systemctl cat -- "$u" >/dev/null 2>&1; then
       run sudo systemctl stop "$u" || warn "stop ${u} failed"
     else
       warn "unit ${u} not installed - skipped"

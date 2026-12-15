@@ -5,11 +5,11 @@
 #
 # Runs DIRECTLY on the robot PC (a200-0553) against the local ROS 2 graph.
 # Sequence:
-#   1. make the arm ready              (ur_state_manager/prepare - power on +
+#   1. resolve the target pose         (robot.yaml -> poses[name].joints)
+#   2. make the arm ready              (ur_state_manager/prepare - power on +
 #                                       release brakes; idempotent)
-#   2. switch to trajectory mode       (ur_controller_mode_manager/mode/trajectory,
+#   3. switch to trajectory mode       (ur_controller_mode_manager/mode/trajectory,
 #                                       so that the JTC accepts the goal)
-#   3. resolve the target pose         (robot.yaml -> poses[name].joints)
 #   4. check the start pose            (the arm should stand in "packed";
 #                                       otherwise the joint interpolation is
 #                                       not collision checked)
@@ -51,7 +51,6 @@ set -euo pipefail
 # configuration
 # ---------------------------------------------------------------------------
 NS="${CLEARPATH_NS:-a200_0553}"
-MANIP_NS="${NS}/manipulators"
 ARM_TIME="${WAKEUP_ARM_TIME:-10.0}"
 GOAL_TIMEOUT="${WAKEUP_GOAL_TIMEOUT:-60}"
 START_TOL="${WAKEUP_TOL:-0.35}"
@@ -68,7 +67,7 @@ PACKED_JOINTS=(
    2.8355469703674316
   -3.193974320088522
    1.5455983877182007
-  -0.0000837484928349762
+  -0.00008374849428349762
 )
 # Fallback target pose if robot.yaml is not found/readable: "forward".
 FORWARD_JOINTS=(
@@ -91,25 +90,26 @@ ARM_JOINTS=(
 DO_YES=0
 CHECK_START=1
 DO_POWER_OFF=0
-TOTAL_STEPS=5
 
 # ---------------------------------------------------------------------------
 # arguments
 # ---------------------------------------------------------------------------
-usage() { sed -n '2,47p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
+usage() { awk 'NR>1 && /^[^#]/{exit} NR>1{sub(/^# ?/,""); print}' "$0"; exit 0; }
 while [ $# -gt 0 ]; do
   case "$1" in
     -y|--yes)        DO_YES=1; shift ;;
     --pose)          POSE_NAME="$2"; shift 2 ;;
     --joints)        JOINTS_CSV="$2"; shift 2 ;;
     --from-any)      CHECK_START=0; shift ;;
-    --power-off-arm) DO_POWER_OFF=1; TOTAL_STEPS=6; shift ;;
+    --power-off-arm) DO_POWER_OFF=1; shift ;;
     --time)          ARM_TIME="$2"; shift 2 ;;
-    --ns)            NS="$2"; MANIP_NS="${NS}/manipulators"; shift 2 ;;
+    --ns)            NS="$2"; shift 2 ;;
     -h|--help)       usage ;;
     *) echo "wakeup: unknown option: $1" >&2; exit 2 ;;
   esac
 done
+MANIP_NS="${NS}/manipulators"
+TOTAL_STEPS=$((5 + DO_POWER_OFF))
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -121,13 +121,8 @@ die()  { printf '\033[1;31m[wakeup]\033[0m %s\n' "$*" >&2; exit 1; }
 # ---------------------------------------------------------------------------
 # ROS environment
 # ---------------------------------------------------------------------------
-# The canonical entry point is /etc/clearpath/setup.bash: it sources the
-# jazzy setup, tools and - DECISIVELY - sets ROS_DOMAIN_ID and
-# RMW_IMPLEMENTATION (rmw_zenoh_cpp). Without the latter the script runs in
-# the ROS jazzy default (FastDDS) and is NOT in the same graph as the robot
-# stacks -> ros2 service call hangs. So try it BEFORE the bare
-# /opt/ros path. ROS setup scripts touch variables that are unbound under
-# `set -u` (e.g. AMENT_TRACE_SETUP_FILES) -> turn -u off while sourcing.
+# /etc/clearpath/setup.bash first: it sets ROS_DOMAIN_ID and the zenoh RMW, without which ros2 calls hang outside the
+# robot's graph. ROS setup scripts touch unbound variables, hence `set +u` while sourcing.
 if [ -f /etc/clearpath/setup.bash ]; then
   # shellcheck disable=SC1091
   set +u; source /etc/clearpath/setup.bash; set -u
@@ -155,19 +150,12 @@ TRAJ_MODE_SRV="/${MANIP_NS}/ur_controller_mode_manager/mode/trajectory"
 # ROS service helper: calls a std_srvs/Trigger and evaluates success.
 # ---------------------------------------------------------------------------
 call_trigger() {
-  # std_srvs/Trigger has an EMPTY request (only bool success + string message on
-  # the response) - pass no field. ros2 has no `service wait`, hence the hard
-  # timeout around it (service absent -> ros2 service call would hang).
-  local srv="$1" label="$2" timeout="${3:-30}"
-  local secs="${timeout%.*}"   # float -> int (e.g. 30.0 -> 30) for bash arithmetic
-  [ -z "$secs" ] && secs="$timeout"
+  # ros2 has no `service wait`, hence the hard timeout: an absent service would hang the call.
+  local srv="$1" label="$2" secs="$3"
   log "${label}: calling ${srv}"
-  # Catch the exit code of timeout DIRECTLY via `|| rc=$?` - NOT `|| true`
-  # inside the substitution and `rc=$?` afterwards: that reads the status of
-  # the assignment (always 0), which would make the 124 branch dead code.
   local out rc=0
-  # -k 5: the ros2 CLI (rmw_zenoh 0.2.10, ros2cli 0.32.12) ignores timeout's SIGTERM -- a `timeout 3` ran 97.9 s
-  # (measured on the robot 2026-09-29); SIGKILL after 5 s more, and timeout then exits 137 instead of 124.
+  # -k 5: the ros2 CLI ignores timeout's SIGTERM (test_ros2_timeouts.py); SIGKILL then exits 137 instead of 124.
+  # `|| rc=$?`, not `|| true`: rc has to carry timeout's status.
   out="$(timeout -k 5 "$((secs + 15))" ros2 service call "$srv" std_srvs/srv/Trigger 2>&1)" || rc=$?
   if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
     warn "${label}: timeout - service ${srv} not reachable."
@@ -196,8 +184,7 @@ else
   YAML_CANDIDATES=(
     "${ROBOT_YAML:-}"
     /etc/clearpath/robot.yaml
-    "${SCRIPT_DIR}/../robot.yaml"
-    "${SCRIPT_DIR}/robot.yaml"
+    "${SCRIPT_DIR}/../config/robot.yaml"
     "${HOME:-/home/robot}/robot.yaml"
     "${HOME:-/home/robot}/husky/setup/config/robot.yaml"
   )
@@ -251,18 +238,18 @@ log "target joint angles: ${JOINTS_CSV}"
 # 2. make the arm ready (idempotent: power on + release brakes)
 # ---------------------------------------------------------------------------
 log "step 2/${TOTAL_STEPS}: preparing the arm (ur_state_manager/prepare)"
-call_trigger "$PREPARE_SRV" "prepare" 30.0 \
+call_trigger "$PREPARE_SRV" "prepare" 30 \
   || die "prepare failed - arm not powered/unbraked. Aborting, nothing is driven."
 
 # ---------------------------------------------------------------------------
 # 3. activate trajectory mode (otherwise the JTC rejects the goal)
 # ---------------------------------------------------------------------------
 log "step 3/${TOTAL_STEPS}: activating trajectory mode (mode/trajectory)"
-call_trigger "$TRAJ_MODE_SRV" "mode/trajectory" 15.0 \
+call_trigger "$TRAJ_MODE_SRV" "mode/trajectory" 15 \
   || warn "mode/trajectory not successful - attempting the movement anyway."
 
 # ---------------------------------------------------------------------------
-# 4. confirmation - from here on the arm makes a large movement
+# confirmation - from here on the arm makes a large movement
 # ---------------------------------------------------------------------------
 if [ "$DO_YES" -ne 1 ]; then
   echo "  The arm now travels from 'packed' to '${POSE_NAME}' (${ARM_TIME}s)." >&2
@@ -278,7 +265,7 @@ if [ "$DO_YES" -ne 1 ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# 5. check the start pose + drive the arm to the target pose
+# 4. + 5. check the start pose, drive the arm to the target pose
 # ---------------------------------------------------------------------------
 log "step 4/${TOTAL_STEPS}: checking the start pose (expects 'packed', tolerance ${START_TOL} rad)"
 log "step 5/${TOTAL_STEPS}: driving the arm to '${POSE_NAME}' (${ARM_TIME}s)"
@@ -296,7 +283,7 @@ GOAL_TIMEOUT="$GOAL_TIMEOUT" \
 START_TOL="$START_TOL" \
 CHECK_START="$CHECK_START" \
 POSE_NAME="$POSE_NAME" \
-python3 - <<'PY'
+python3 - <<'PY' || die "travel to '${POSE_NAME}' failed - the arm stays put, powered."
 import math, os, sys
 import rclpy
 from rclpy.node import Node
@@ -331,9 +318,7 @@ def fail(node, msg, code=1):
 rclpy.init()
 node = Node("wakeup_move")
 
-# --- read the start pose (advisory): the JTC publishes its actual state.
-# Pure diagnosis - if it fails, only a warning is issued, because the operator
-# has already confirmed the movement.
+# --- read the start pose from the JTC's actual state: without --from-any a missing or wrong one stops the travel.
 latest = {}
 def on_state(msg):
     pt = getattr(msg, "actual", None) or getattr(msg, "feedback", None)
@@ -400,20 +385,14 @@ else:
     ok = 1
 node.destroy_node(); rclpy.shutdown(); sys.exit(ok)
 PY
-MOVE_RC=$?
-if [ "$MOVE_RC" -ne 0 ]; then
-  die "travel to '${POSE_NAME}' failed (rc=${MOVE_RC}) - the arm stays put, powered."
-fi
 
 # ---------------------------------------------------------------------------
 # 6. power the arm down (only with --power-off-arm)
 # ---------------------------------------------------------------------------
 if [ "$DO_POWER_OFF" -eq 1 ]; then
   log "step 6/6: powering the arm down (ur_state_manager/power_off)"
-  # shutdown.sh only WARNS here because the PC poweroff follows and de-energises
-  # the arm anyway. Nothing follows here: a failed power_off leaves the arm
-  # energised, the opposite of what was asked for - hence an error.
-  call_trigger "$POWER_OFF_SRV" "power_off" 30.0 \
+  # Nothing de-energises the arm after this, so a failed power_off is an error, not a warning.
+  call_trigger "$POWER_OFF_SRV" "power_off" 30 \
     || die "power_off failed - the arm stands in '${POSE_NAME}' but is STILL ENERGISED."
   log "wakeup: the arm stands in '${POSE_NAME}', powered down and holding on its brakes."
   log "wakeup: prepare + mode/trajectory are needed again before the next movement."

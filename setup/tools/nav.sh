@@ -12,29 +12,31 @@
 #   nav.sh status
 #   nav.sh save-map [NAME]     # SLAM's map and pose graph -> ~/maps/NAME.{pgm,yaml,posegraph,data}
 #
-# The stored map lives in ~/maps, outside the husky checkout: a map saved into the clone left it dirty and its next
-# pull refused (2026-11-23).  The image (pgm/yaml, AMCL's) and the pose graph (posegraph/data, slam_toolbox's) are
-# saved together, so the two share one frame -- the pose AMCL reports is where SLAM continues the graph.
+# The stored map lives in ~/maps, outside the husky checkout: a map saved into the clone would leave it dirty and
+# refuse its next pull.  The image (pgm/yaml, AMCL's) and the pose graph (posegraph/data, slam_toolbox's) are saved
+# together, so the two share one frame -- the pose AMCL reports is where SLAM continues the graph.
 set -euo pipefail
 
 UNIT=clearpath-custom-navigation
 MAPS="${HOME}/maps"
 MAP="${NAV_MAP_NAME:-labor}"
 # How long Nav2 may take to offer navigate_to_pose [s]: slam_toolbox and the lifecycle bring-up took ~10 s in the
-# container (2026-11-23).
+# container.
 READY_TIMEOUT_S=90
 
-ros() {
+# Once, before the subcommands that talk to ROS: every `$(...)` below inherits it.
+source_ros() {
     set +u
     # shellcheck disable=SC1091  # the robot's own setup, sourced at run time
     source /etc/clearpath/setup.bash
     set -u
-    "$@"
 }
+
+active() { systemctl is-active -q "${UNIT}@$1.service"; }
 
 # Where the running localization has the robot: "x y yaw" in the map frame, or nothing.
 pose_in_map() {
-    ros python3 - <<'PY'
+    python3 - <<'PY'
 import math, rclpy, tf2_ros
 from rclpy.time import Time
 rclpy.init(args=["--ros-args", "-r", "/tf:=/a200_0553/tf", "-r", "/tf_static:=/a200_0553/tf_static"])
@@ -64,9 +66,9 @@ start_unit() {
     echo "[nav] ${UNIT}@${loc} started -- waiting for navigate_to_pose ..."
     deadline=$((SECONDS + READY_TIMEOUT_S))
     # The list first, then the search: grep -q/-m1 closes the pipe at the first match, ros2 dies of the broken pipe
-    # (exit 120), and pipefail makes that the pipeline's -- the 2026-11-23 save-map stopped there.
-    until grep -q '/navigate_to_pose$' <<<"$(ros ros2 action list 2>/dev/null || true)"; do
-        if ! systemctl is-active -q "${UNIT}@${loc}.service"; then
+    # (exit 120), and pipefail makes that the pipeline's.
+    until grep -q '/navigate_to_pose$' <<<"$(ros2 action list 2>/dev/null || true)"; do
+        if ! active "$loc"; then
             echo "[nav] the unit stopped:" >&2
             journalctl -u "${UNIT}@${loc}.service" -n 20 --no-pager >&2 || true
             exit 1
@@ -81,15 +83,14 @@ start_unit() {
 
 # The name a slam_toolbox service has in the graph (its namespace is the launch's, not this script's).
 slam_service() {
-    grep -m1 "/$1\$" <<<"$(ros ros2 service list 2>/dev/null || true)"
+    grep -m1 "/$1\$" <<<"$(ros2 service list 2>/dev/null || true)"
 }
 
 publish_initialpose() {
     local x="$1" y="$2" yaw="$3" qz qw
-    qz="$(awk -v a="$yaw" 'BEGIN { print sin(a / 2) }')"
-    qw="$(awk -v a="$yaw" 'BEGIN { print cos(a / 2) }')"
+    read -r qz qw < <(awk -v a="$yaw" 'BEGIN { print sin(a / 2), cos(a / 2) }')
     # 0.25 m and 0.25 rad of doubt: a hand-over, not a guess -- AMCL's particles start around it.
-    ros ros2 topic pub --once /a200_0553/initialpose geometry_msgs/msg/PoseWithCovarianceStamped \
+    ros2 topic pub --once /a200_0553/initialpose geometry_msgs/msg/PoseWithCovarianceStamped \
         "{header: {frame_id: map},
           pose: {pose: {position: {x: ${x}, y: ${y}}, orientation: {z: ${qz}, w: ${qw}}},
         covariance: [0.0625, 0, 0, 0, 0, 0, 0, 0.0625, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -97,7 +98,7 @@ publish_initialpose() {
 }
 
 start_slam() {
-    local mode="${1:-continue}" pose="" since x y yaw service log
+    local mode="$1" pose="" since x y yaw service log
     case "$mode" in
         continue | fresh) ;;
         *) echo "[nav] slam mode is continue or fresh, got: ${mode}" >&2; exit 2 ;;
@@ -109,7 +110,7 @@ start_slam() {
     if [ "$mode" = continue ]; then
         # The stored graph's frame is the stored image's, and AMCL localizes in that image: its pose is where the
         # robot stands in the graph.  Without a running AMCL, one is started -- it relocalizes itself.
-        if ! systemctl is-active -q "${UNIT}@amcl.service"; then
+        if ! active amcl; then
             echo "[nav] localizing in ${MAP} first (AMCL), to continue the map from where the robot stands ..."
             start_amcl
         fi
@@ -128,7 +129,7 @@ start_slam() {
     fi
     read -r x y yaw <<<"$pose"
     service="$(slam_service deserialize_map)"
-    ros ros2 service call "$service" slam_toolbox/srv/DeserializePoseGraph \
+    ros2 service call "$service" slam_toolbox/srv/DeserializePoseGraph \
         "{filename: '${MAPS}/${MAP}', match_type: 2, initial_pose: {x: ${x}, y: ${y}, theta: ${yaw}}}" >/dev/null
     # The service answers empty even when the file did not load -- slam_toolbox's own log says.
     sleep 2
@@ -144,7 +145,7 @@ start_slam() {
 start_amcl() {
     local pose="" x y yaw
     # A running SLAM hands over where it has the robot: the map AMCL loads is SLAM's.
-    if systemctl is-active -q "${UNIT}@slam.service"; then
+    if active slam; then
         pose="$(pose_in_map)"
         echo "[nav] SLAM has the robot at (x y yaw): ${pose:-unknown}"
     fi
@@ -153,7 +154,7 @@ start_amcl() {
         read -r x y yaw <<<"$pose"
         publish_initialpose "$x" "$y" "$yaw"
         echo "[nav] AMCL starts at the pose SLAM handed over."
-    elif ! ros python3 -m husky_navigation.relocalize; then
+    elif ! python3 -m husky_navigation.relocalize; then
         # No SLAM to hand over (a stack restart stops it): the pose comes from the scan, or from a person.
         echo "[nav] no clear match -- set the pose in Echo (2D Pose Estimate)."
     fi
@@ -163,7 +164,7 @@ start_amcl() {
 save_map() {
     local name="${1:-$MAP}" stamp ext service
     mkdir -p "$MAPS"
-    if ! systemctl is-active -q "${UNIT}@slam.service"; then
+    if ! active slam; then
         echo "[nav] no SLAM running -- there is no map to save." >&2
         exit 1
     fi
@@ -175,16 +176,17 @@ save_map() {
         done
         echo "[nav] the previous ${name} is kept as ${MAPS}/${name}.${stamp}.*"
     fi
-    ros ros2 run nav2_map_server map_saver_cli -f "${MAPS}/${name}" --ros-args -r map:=/a200_0553/map
+    ros2 run nav2_map_server map_saver_cli -f "${MAPS}/${name}" --ros-args -r map:=/a200_0553/map
     # The yaml names its image relatively, so AMCL finds it beside the yaml wherever ~/maps is.
     sed -i "s|^image: .*|image: ${name}.pgm|" "${MAPS}/${name}.yaml"
     service="$(slam_service serialize_map)"
-    ros ros2 service call "$service" slam_toolbox/srv/SerializePoseGraph "{filename: '${MAPS}/${name}'}" >/dev/null
+    ros2 service call "$service" slam_toolbox/srv/SerializePoseGraph "{filename: '${MAPS}/${name}'}" >/dev/null
     ls -la "${MAPS}/${name}".{pgm,yaml,posegraph,data}
 }
 
 case "${1:-status}" in
     start)
+        source_ros
         case "${2:-slam}" in
             slam) start_slam "${3:-continue}" ;;
             amcl) start_amcl ;;
@@ -193,14 +195,15 @@ case "${1:-status}" in
         ;;
     stop)
         for loc in slam amcl; do
-            if systemctl is-active -q "${UNIT}@${loc}.service"; then
+            if active "$loc"; then
                 sudo -n systemctl stop "${UNIT}@${loc}.service"
                 echo "[nav] ${UNIT}@${loc} stopped."
             fi
         done
         ;;
     relocalize)
-        ros python3 -m husky_navigation.relocalize
+        source_ros
+        python3 -m husky_navigation.relocalize
         ;;
     status)
         for loc in slam amcl; do
@@ -209,6 +212,7 @@ case "${1:-status}" in
         ls -la "${MAPS}/${MAP}".* 2>/dev/null || echo "[nav] no stored map ${MAPS}/${MAP}"
         ;;
     save-map)
+        source_ros
         save_map "${2:-}"
         ;;
     *)

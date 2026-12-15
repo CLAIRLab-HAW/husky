@@ -56,12 +56,11 @@ REAL_USER="${SUDO_USER:-robot}"
 USER_HOME="$(getent passwd "$REAL_USER" | cut -d: -f6)"
 OUT_FILE="${OUT_FILE:-$(cd "$(dirname "$0")/.." && pwd)/config/ur5_a200_0553_calibration.yaml}"
 
-if [ "$(id -u)" -ne 0 ] && [ "$SKIP_APT" -eq 0 ]; then
-    echo "Need root privileges for apt-get - restarting via sudo ..."
-    exec sudo -- bash "$0" --robot-ip "$ROBOT_IP" --out "$OUT_FILE"
-fi
-
 if [ "$SKIP_APT" -eq 0 ]; then
+    if [ "$(id -u)" -ne 0 ]; then
+        echo "Need root privileges for apt-get - restarting via sudo ..."
+        exec sudo -- bash "$0" --robot-ip "$ROBOT_IP" --out "$OUT_FILE"
+    fi
     echo ">>> Installing/updating the UR stack consistently (client-library + driver + calibration)"
     echo "    Mind the apt pin of this robot - see the header of this script."
     apt-get update || true
