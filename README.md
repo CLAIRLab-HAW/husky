@@ -13,6 +13,7 @@ ROS 2 Jazzy packages, configuration and installer for the Clearpath Husky A200 `
 | `src/husky_manipulator_diagnostics` | ament_python | UR5 + RG6 as `diagnostic_msgs` for Cockpit/`diagnostics_agg` |
 | `src/husky_lidar` | ament_python | Lidar models (RS16, Qb2), driver configuration, topic names, self filter |
 | `src/husky_navigation` | ament_python | 2D scan from the lidar points, Nav2 and slam_toolbox configuration, maps |
+| `src/husky_octomap_feed` | ament_python | The wrist camera's depth as a throttled PointCloud2 for move_group's octomap |
 | `src/husky_moveit_config` | ament_cmake | The MoveIt viewer's RViz config and marker kinematics; the rest is generated |
 | `src/husky_ur_state` | ament_python | Arm state services (`prepare`, `recover`, `power_off`), controller modes |
 | `src/rs16_description` | ament_cmake | RS-LiDAR-16 URDF macro and mesh |
@@ -57,7 +58,7 @@ Manual build:
 ```bash
 cd ~/husky && colcon build --packages-select husky_extras_description husky_bringup husky_launch husky_bt_joy \
   rs16_description qb2_description husky_lidar husky_navigation husky_ur_state husky_manipulator_diagnostics \
-  husky_moveit_config
+  husky_moveit_config husky_octomap_feed
 ```
 
 ## Running Tests
