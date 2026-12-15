@@ -2,8 +2,8 @@
 
 Unlike ``test_urdf_physics_patch.py`` there is no real upstream file to run against: the workspace bundle under
 ``urdf/`` carries ``realsense2_description`` (the meshes) but not ``clearpath_sensors_description`` (the four xacros
-that point at them), so every fixture here is synthetic.  They are shaped after the line the .deb actually contains,
-read on the a200-0553 on 2026-08-20 and quoted in the tool's docstring::
+that point at them), so every fixture here is synthetic.  They are shaped after the line the .deb actually
+contains::
 
     <mesh filename="file://$(find realsense2_description)/meshes/d435.dae"/>
 

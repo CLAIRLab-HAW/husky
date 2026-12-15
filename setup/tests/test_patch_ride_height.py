@@ -1,7 +1,6 @@
 """The patcher that puts this vehicle's LOADED wheel radius into the a200 description.
 
-The fixtures are shaped after the line ``clearpath_platform_description`` actually ships, read on the a200-0553 on
-2026-09-01 and quoted in the tool's docstring::
+The fixtures are shaped after the line ``clearpath_platform_description`` actually ships (``patch.ORIGIN_OLD``)::
 
     <origin xyz="0 0 ${wheel_vertical_offset - front_wheel_radius}" rpy="0 0 0" />
 
@@ -17,7 +16,7 @@ from __future__ import annotations
 
 import patch_ride_height as patch
 
-#: The a200 xacro reduced to the two places that mention the wheel radius.  The ros2_control line is not decoration:
+#: The a200 xacro reduced to the places that mention the wheel radius.  The ros2_control line is not decoration:
 #: it is the near miss this tool must not touch.
 STOCK = """<?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">

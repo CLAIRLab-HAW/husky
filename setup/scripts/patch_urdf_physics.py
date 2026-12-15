@@ -1,56 +1,21 @@
 #!/usr/bin/env python3
 """patch_urdf_physics: puts physical properties into descriptions that ship without them.
 
-The robot's URDF is assembled from apt packages at every boot, and three of the things a physics engine needs are
-simply not in them:
+The UR joints carry ``<dynamics damping="0" friction="0"/>`` hard-coded in ``ur_macro.xacro``, the wheel joints no
+``<dynamics>`` and ``top_plate_link`` no ``<inertial>``; robot.yaml has no lever for any of them.  The URDF is
+expanded from the package macros at launch, so the edit has to land in the macro itself, after apt and before the
+generator, idempotently, with a ``.bak``.
 
-  * the six UR joints carry ``<dynamics damping="0" friction="0"/>`` -- hard-coded in ``ur_macro.xacro``, with no
-    parameter and no yaml behind it;
-  * the four wheel joints carry no ``<dynamics>`` at all;
-  * ``top_plate_link`` carries a collision mesh and no ``<inertial>``, so whatever loads it has to invent a mass.
-
-None of the three has a lever in ``robot.yaml``: ``clearpath_config`` does not model joint dynamics, and the two
-descriptions come from ``packages.ros.org`` resp. ``packages.clearpathrobotics.com``.  That is the same situation
-that produced ``rg6_moveit_patch`` (onrobot-rg6) for the SRDF, and the answer is the same shape -- patch after the
-package, before the generator, idempotently, with a backup.
-
-WHAT IS DIFFERENT FROM THE SRDF PATCH, and it decides the whole design: the SRDF is generated FLAT, so a fragment can
-be appended before ``</robot>``.  The URDF is not.  There is no ``/clearpath/robot.urdf``; there is a 2,5 kB
-``robot.urdf.xacro`` wrapper that pulls in the package macros and is expanded at launch.  Appending is therefore
-useless -- you cannot override an existing joint's dynamics by declaring it twice.  The edit has to land IN the
-package macro, which is what ``boot_patches.py`` already does for the sensor mesh URIs and the arm
-joint_states remap.
-
-WHY IT LIVES IN THIS REPO, next to ``boot_patches.py`` and not next to ``rg6_moveit_patch``: not one of
-its targets is a gripper part.  It edits the six UR joints, the four wheel joints and the a200 top plate -- the arm
-and the platform, whose setup this repo owns.  ``rg6_moveit_patch`` writes a foreign file about ITS OWN subject (the
-RG6's planning group and named postures); this one is a foreign subject as well, and the marker it leaves in an
-apt-owned file names the repo that has to answer for the line.  The kinship is with the two package edits
-``boot_patches.py`` already makes -- the sensor mesh URIs and the arm joint_states remap -- so this is the
-third of THAT family, not the second of the SRDF's.
-
-THE VALUES ARE DELIBERATELY MISSING.  Every target below stands with ``fragment=None``, which means the tool reports
-it and changes nothing.  That is not an unfinished state, it is the honest one: nobody has measured the viscous
-damping or the Coulomb friction of this arm, and a joint damping invented to look plausible is indistinguishable
-from a measured one the next time somebody reads the file.
-
-The near miss worth writing down, because it will be proposed again: ``clair.maniskill.robot.physics`` carries
-``ARM_DAMPING = 100.0`` and looks like exactly the number wanted here.  It is not.  That is the derivative gain of a
-``PDJointPosControllerConfig`` -- the drive's D term -- while ``<dynamics damping>`` is passive viscous drag inside
-the joint.  Writing the one into the other does not transfer a value, it ADDS 100 N*m*s/rad of drag underneath a
-drive that was tuned without it; and that module's own header says moving those numbers invalidates every gate
-measurement taken against them.  Its ``PAD_*_FRICTION`` are surface properties, for which URDF has no element at
-all.  The only URDF-shaped pair over there, ``PassiveControllerConfig(damping=0.0, friction=0.0)``, is zero -- it
-confirms the state below rather than changing it.  R47 carries the measurement.
+Every target stands with ``fragment=None`` until it is measured (R47): it is reported and nothing is written, since
+an invented damping reads like a measured one.  ``ARM_DAMPING`` in ``clair.maniskill.robot.physics`` is no such value:
+it is the drive's D gain, not passive drag inside the joint.
 
 Invocations:
   Robot:    from boot_patches.py (per boot, before clearpath-robot-generate)
   Offboard: offboard entrypoint.sh, before the generate_* runs
-  Manual:   patch_urdf_physics --dry-run
+  Manual:   urdf-physics-patch --dry-run
 
-Self-contained: needs only python3 (no ROS environment, no PyYAML) -- the robot runs it as a root-owned copy in
-/usr/local/bin (the installer places it, like every other script here), and the offboard container copies the same
-one file out of this repo at build time.  One file is the whole point: both deployments are a copy, not a build.
+Self-contained, needs only python3 (no ROS, no PyYAML): the robot and the offboard image each run a copy of this file.
 """
 
 from __future__ import annotations
@@ -66,15 +31,12 @@ import xml.etree.ElementTree as ET
 
 TAG = "patch_urdf_physics"
 
-#: Written next to every element this tool touches, so that a reader of an apt-owned file can see at a glance where
-#: the line came from.  No double dash inside: XML forbids it in a comment.
-#: The text is fixed, not the module's name: it already stands in the patched files on the robot and in the
-#: images, and the rewrite of an earlier block matches it there.
+#: Written next to every element this patcher touches, so a reader of an apt-owned file sees where the line came from.
+#: Fixed text, not the module's name: a refresh finds earlier blocks by it.  XML forbids a double dash in a comment.
 MARKER = "<!-- husky-custom-setup:urdf_physics_patch -->"
 
-#: Where the ROS packages live.  A glob rather than a fixed distro, because the same tool runs on the robot (jazzy
-#: from apt) and in the container (jazzy from the image), and a hard-coded ``jazzy`` would fail silently on the day
-#: one of them moves.
+#: A glob, not a fixed distro: the robot and the offboard image each bring their own, and a hard-coded one would stop
+#: matching silently when either moves.
 ROS_SHARE_GLOB = "/opt/ros/*/share"
 
 
@@ -89,8 +51,7 @@ class Target:
     :param child: tag of the property element (``dynamics``, ``inertial``).
     :param fragment: the XML to write, or ``None`` when the value has not been measured -- then the target is
         reported and skipped, never guessed.
-    :param why: what the value would be for, and what it costs to be missing.  Printed with a skip, so the log says
-        which measurement is outstanding rather than just a count.
+    :param why: what the value would be for; printed with a skip, so the log names the outstanding measurement.
     """
 
     def __init__(self, package, relpath, element, name, child, fragment, why):
@@ -106,11 +67,8 @@ class Target:
         return f"{self.package}/{self.relpath} {self.element} {self.name} <{self.child}>"
 
 
-#: The six UR joints.  ``ur_macro.xacro`` writes ``<dynamics damping="0" friction="0"/>`` into each of them, so the
-#: element is already there and a value would REPLACE it rather than be inserted.  Zero damping is not a neutral
-#: default: MuJoCo integrates a position-driven joint with no passive damping into an oscillation, and PhysX carries
-#: the whole resistance in the drive, which is why the ManiSkill route had to tune a D gain that a damped model would
-#: not need.  Measuring it is R47.
+#: The UR joints.  ``ur_macro.xacro`` already writes a zero ``<dynamics>`` into each, so a value replaces it.  Zero is
+#: not neutral: MuJoCo lets a position-driven joint without passive damping oscillate (R47).
 _UR_JOINTS = (
     "shoulder_pan",
     "shoulder_lift",
@@ -127,7 +85,7 @@ TARGETS = [
         element="joint",
         name="${tf_prefix}" + f"{joint}_joint",
         child="dynamics",
-        # No measurement exists.  See the module docstring for why the ManiSkill controller gains are not one.
+        # R47; the ManiSkill controller gains are not this value (see the module docstring).
         fragment=None,
         why="viscous damping and Coulomb friction of the UR5 joint (R47)",
     )
@@ -135,8 +93,8 @@ TARGETS = [
 ]
 
 TARGETS += [
-    #: Both wheel variants, because which one is fitted is decided in robot.yaml and this tool does not read it.
-    #: Patching the variant that is not built costs nothing; missing the one that is would be silent.
+    #: Both wheel variants: robot.yaml picks the fitted one and this patcher does not read it.  Patching the unused
+    #: variant costs nothing; missing the used one would be silent.
     Target(
         package="clearpath_platform_description",
         relpath=f"urdf/a200/drivetrain/wheels/{variant}.urdf.xacro",
@@ -150,9 +108,8 @@ TARGETS += [
 ]
 
 TARGETS.append(
-    #: ``top_plate_link`` carries a collision mesh and no mass.  ``clair.twin.urdf_mujoco._ensure_inertial`` substitutes
-    #: 0,1 kg for it, the same silent stand-in that husky_top_assembly got until its own inertial was derived.  Here
-    #: the geometry alone does not settle it: the plate is sheet metal, and a solid mesh at any density overstates it.
+    #: ``top_plate_link`` has a collision mesh and no mass, so ``clair.twin.urdf_mujoco._ensure_inertial`` substitutes
+    #: one.  The mesh cannot settle it: the plate is sheet metal, and a solid mesh at any density overstates it.
     Target(
         package="clearpath_platform_description",
         relpath="urdf/a200/attachments/top_plate.urdf.xacro",
@@ -170,11 +127,10 @@ def log(msg, err=False):
 
 
 def atomic_write(path, content):
-    """Write ``content`` over ``path``, keeping one backup and never leaving a half-written file.
+    """Write ``content`` over ``path`` atomically, keeping the first ``.bak``.
 
-    The same shape as ``patch_ride_height.atomic_write``: the backup is taken ONCE, so a second run cannot overwrite
-    the pristine apt copy with an already-patched one.  A backup that cannot be written does not stop the rewrite --
-    the fix outranks the undo record.
+    The backup is taken once, so it stays the pristine apt copy a diff shows a boot's change against.  A backup that
+    cannot be written does not stop the rewrite: the fix outranks the undo record.
     """
     backup = path + ".bak"
     if not os.path.exists(backup):
@@ -199,18 +155,14 @@ def atomic_write(path, content):
 def element_spans(content, element, name):
     """Character ranges of every ``<element name="NAME"> ... </element>`` in ``content``.
 
-    String surgery rather than an XML round trip, and for the same reason ``rg6_moveit_patch`` does it: these are
-    files this workspace does not own.  Rewriting them through ElementTree would reformat every untouched line and
-    drop the upstream comments, which turns the ``.bak`` diff -- the only way to see what a boot changed -- into
-    noise.  Well-formedness is checked afterwards, on the result.
-
-    ALL of them, not the first: a macro may define the same link under several ``<xacro:if>`` branches -- the a200
-    top plate does, once per plate model -- and patching only the branch that happens to come first would land the
-    property in the variant that is not fitted, silently.
+    String surgery rather than an XML round trip: ElementTree would reformat every untouched line of a file this
+    workspace does not own and drop its comments, which turns the ``.bak`` diff into noise.  Well-formedness is
+    checked on the result.  All spans, not the first: a macro may define the same link in several ``<xacro:if>``
+    branches, as the a200 top plate does, and only one of them is fitted.
 
     :returns: list of ``(start, end)``, ``end`` at the start of the closing tag; empty if the element is absent.
-    :raises ValueError: if the element does not close, or nests one of its own kind (which would make the naive
-        search for the closing tag pick the wrong one).
+    :raises ValueError: if the element does not close, or nests one of its own kind, whose closing tag the search
+        would take for its own.
     """
     spans = []
     for opening in re.finditer(rf"<{element}\s[^>]*name=\"{re.escape(name)}\"[^>]*>", content):
@@ -226,8 +178,7 @@ def element_spans(content, element, name):
 def apply_target(content, target):
     """Insert or refresh ``target``'s property element inside its named element.
 
-    Every occurrence of the named element, and from the back forwards so that an earlier span's offsets survive a
-    later span's edit.
+    Every occurrence, from the back, so an earlier span's offsets survive a later span's edit.
 
     :returns: ``(content, action)`` -- action is one of ``inserted``, ``refreshed``, ``unchanged``, ``absent``.
     """
@@ -239,17 +190,13 @@ def apply_target(content, target):
     for start, end in reversed(spans):
         body = content[start:end]
 
-        # The indentation of the line the closing tag sits on, so an inserted block lands where a human would put it.
+        # The closing tag's indentation, so an inserted block lands where a human would put it.
         trailing = re.search(r"\n([ \t]*)$", body)
         indent = (trailing.group(1) if trailing else "  ") + "  "
         block = f"{MARKER}\n{indent}{target.fragment}"
 
-        # Two branches, the self-closing one first: ``<child .../>`` OR ``<child ...>...</child>``.  A single
-        # ``.*?`` in front of the alternation cannot express that -- non-greedy stops at the FIRST ``/>``, which
-        # inside a nested element is one of its children.  Measured 2026-08-31 on the top plate's own target: after
-        # inserting a four-element ``<inertial>`` (141 characters), a second run matched the 33 up to the inner
-        # ``<origin/>``, reported "refreshed" and produced a mismatched tag that the well-formedness gate then
-        # refused to write.  ``[^>]*`` is what keeps a branch from crossing the opening tag's own ``>``.
+        # Self-closing or with a body, as two branches: a single non-greedy ``.*?`` would stop at a nested child's
+        # ``/>``, such as the ``<origin/>`` inside ``<inertial>``.  ``[^>]*`` keeps a branch inside the opening tag.
         pattern = rf"[ \t]*(?:{re.escape(MARKER)}\s*)?<{target.child}\b(?:[^>]*/>|[^>]*>.*?</{target.child}>)"
         existing = re.search(pattern, body, re.S)
         if existing is None:
