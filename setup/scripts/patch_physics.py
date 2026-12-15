@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_urdf_physics: puts physical properties into descriptions that ship without them.
+"""patch_physics: puts physical properties into descriptions that ship without them.
 
 The UR joints carry ``<dynamics damping="0" friction="0"/>`` hard-coded in ``ur_macro.xacro``, the wheel joints no
 ``<dynamics>`` and ``top_plate_link`` no ``<inertial>``; robot.yaml has no lever for any of them.  The URDF is
@@ -13,7 +13,7 @@ it is the drive's D gain, not passive drag inside the joint.
 Invocations:
   Robot:    from boot_patches.py (per boot, before clearpath-robot-generate)
   Offboard: offboard entrypoint.sh, before the generate_* runs
-  Manual:   urdf-physics-patch --dry-run
+  Manual:   physics-patch --dry-run
 
 Self-contained, needs only python3 (no ROS, no PyYAML): the robot and the offboard image each run a copy of this file.
 """
@@ -29,7 +29,7 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
-TAG = "patch_urdf_physics"
+TAG = "patch_physics"
 
 #: Written next to every element this patcher touches, so a reader of an apt-owned file sees where the line came from.
 #: Fixed text, not the module's name: a refresh finds earlier blocks by it.  XML forbids a double dash in a comment.

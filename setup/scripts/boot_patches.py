@@ -5,12 +5,12 @@ It edits only what robot.yaml cannot express.  Each step with a patcher of its o
 copy under /usr/local/bin; the patcher's header says why the step exists.  Step numbers are stable, so a reference
 to one (the watchdog names step 3) keeps pointing at it.
 
-  2. sensor-mesh-uri-patch: the Realsense mesh URIs from file:// to package://
+  2. realsense-patch: the Realsense mesh URIs to package://, the D435's colored mesh and collision box
   3. move_arm_joint_states: the arm JSB onto manipulators/joint_states
   4. rg6-moveit-patch: the RG6 into the generated robot.srdf
-  5. urdf-physics-patch: joint dynamics and inertials into the apt descriptions
+  5. physics-patch: joint dynamics and inertials into the apt descriptions
   6. ride-height-patch: this vehicle's loaded wheel radius under base_footprint
-  7. a200-look-patch: the a200's wheels, chassis and wrist D435 as on the a200-0553
+  7. platform-visuals-patch: the wheels and the chassis as on the a200-0553
 
 Steps 5 to 7 edit what the Clearpath generator reads and step 4 what it writes, so step 4 runs last.  Every edit is
 idempotent, keeps a .bak and writes atomically; a missing file or key skips that change with a warning.
@@ -112,14 +112,14 @@ def run_root_tool(label, tool, args=(), *, missing):
         return False
 
 
-def run_sensor_mesh_uri_patch(label):
-    """Step 2: rewrite the Realsense mesh URIs to package://, so the foxglove_bridge serves them.
+def run_realsense_patch(label):
+    """Step 2: fit the Realsense macros to the a200-0553's camera: mesh URIs, the D435's mesh and collision box.
 
-    See the header of ``scripts/patch_sensor_mesh_uri.py``; the offboard image runs the same file."""
+    See the header of ``scripts/patch_realsense.py``; the offboard image runs the same file."""
     return run_root_tool(
         label,
-        "/usr/local/bin/sensor-mesh-uri-patch",
-        missing="sensor meshes stay file:// - the camera model is invisible in Foxglove.",
+        "/usr/local/bin/realsense-patch",
+        missing="the camera model is invisible in Foxglove, and its collision box sits ahead of the camera.",
     )
 
 
@@ -139,14 +139,14 @@ def run_rg6_moveit_patch(label):
     )
 
 
-def run_urdf_physics_patch(label):
+def run_physics_patch(label):
     """Step 5: put joint dynamics and inertials into the apt descriptions the generator reads.
 
-    See the header of ``scripts/patch_urdf_physics.py``.  It is called while its targets wait for a value (R47), so
+    See the header of ``scripts/patch_physics.py``.  It is called while its targets wait for a value (R47), so
     the call site has run before the day a value is filled in."""
     return run_root_tool(
         label,
-        "/usr/local/bin/urdf-physics-patch",
+        "/usr/local/bin/physics-patch",
         missing="descriptions stay as apt ships them.",
     )
 
@@ -162,13 +162,13 @@ def run_ride_height_patch(label):
     )
 
 
-def run_a200_look_patch(label):
-    """Step 7: make the a200's wheels, chassis and wrist D435 look as on the a200-0553, before the generator runs.
+def run_platform_visuals_patch(label):
+    """Step 7: make the wheels and the chassis look as on the a200-0553, before the generator runs.
 
-    See the header of ``scripts/patch_a200_look.py``."""
+    See the header of ``scripts/patch_platform_visuals.py``."""
     return run_root_tool(
         label,
-        "/usr/local/bin/a200-look-patch",
+        "/usr/local/bin/platform-visuals-patch",
         missing="the right wheels show their rim to the chassis, the chassis its greenish yellow.",
     )
 
@@ -206,12 +206,12 @@ def main() -> int:
         return selftest()
     log("start.")
     # Whatever robot.yaml can express is set there, with its reason beside it; the steps below cover the rest.
-    run_sensor_mesh_uri_patch("sensor mesh package://")
+    run_realsense_patch("realsense")
     move_arm_joint_states("arm joint_states -> manipulators")
     # Steps 5 to 7 edit what the generator reads, so they run before step 4, which edits what it writes.
-    run_urdf_physics_patch("urdf physics")
+    run_physics_patch("physics")
     run_ride_height_patch("ride height")
-    run_a200_look_patch("a200 look")
+    run_platform_visuals_patch("platform visuals")
     # robot.yaml has no lever for the SRDF: clearpath_config knows no 'srdf', and its gripper enum has no RG6.
     run_rg6_moveit_patch("rg6 moveit")
     log("done.")

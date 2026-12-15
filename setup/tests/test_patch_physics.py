@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import patch_urdf_physics as patch
+import patch_physics as patch
 import pytest
 
 #: The workspace's copy of the generated bundle's source packages -- ``robot/<repo>/tests/`` is three

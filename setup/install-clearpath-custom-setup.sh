@@ -25,9 +25,9 @@
 #     under platform.extras.urdf, husky_bringup, the launch robot.yaml starts under
 #     platform.extras.launch, the lidars' macros, husky_lidar, husky_navigation
 #     and husky_ur_state; robot.yaml lists both install spaces
-#   - root-owned copies of patch_urdf_physics, patch_sensor_mesh_uri,
-#     patch_ride_height and patch_a200_look (all this repo) under
-#     /usr/local/bin, likewise for the boot service
+#   - root-owned copies of patch_physics, patch_realsense, patch_ride_height
+#     and patch_platform_visuals (all this repo) under /usr/local/bin,
+#     likewise for the boot service
 #   - optional: clearpath-custom-ur-dashboard.service: starts the ur_robot_driver
 #     dashboard_client (power_on/brake_release/unlock_protective_stop/restart_safety)
 #     at boot
@@ -125,26 +125,15 @@ RG6_MOVEIT_PATCH_BIN="${BIN_DIR}/rg6-moveit-patch"
 # ... and the model config it reads the "open" angle from, beside it: the copy cannot find rg6_description's share
 # relative to itself, and the boot service has no AMENT_PREFIX_PATH (R95).  The service passes it as --model-config.
 RG6_MODEL_CONFIG_DST="${BIN_DIR}/rg6_v2.yaml"
-# The other four patch tools are scripts of THIS repo, so all take the ordinary repo_file route like every other
-# deployed script here -- not rg6_tool_src, which resolves against a foreign workspace.
-#
-# urdf-physics-patch edits the apt descriptions the Clearpath generator READS (joint dynamics, top plate
-# inertial), where rg6-moveit-patch edits what the generator writes.
-URDF_PHYSICS_PATCH_BIN="${BIN_DIR}/urdf-physics-patch"
-# sensor-mesh-uri-patch turns the Realsense mesh URIs from file:// into package://, which is the only form the
-# foxglove_bridge's asset_uri_allowlist serves.  The offboard container copies the SAME file out of this
-# repo at build time -- so that a difference between the robot's URDF and the container's can never be explained
-# by the fix having run on one side only.
-SENSOR_MESH_URI_PATCH_BIN="${BIN_DIR}/sensor-mesh-uri-patch"
-# ride-height-patch puts this vehicle's LOADED wheel radius into the a200 description, so that base_footprint --
-# the ground reference every calibrated height is measured against -- sits where the squashed tyres put it.  Also
-# copied into the offboard container from this repo, for the same reason as the mesh URI fix.
+# The other patchers are scripts of THIS repo and take the ordinary repo_file route -- not rg6_tool_src, which
+# resolves against a foreign workspace.  Each file's header says what it edits; the offboard image runs the same files,
+# so a difference between the robot's URDF and the container's never comes from a fix that ran on one side only.
+PHYSICS_PATCH_BIN="${BIN_DIR}/physics-patch"
+REALSENSE_PATCH_BIN="${BIN_DIR}/realsense-patch"
 RIDE_HEIGHT_PATCH_BIN="${BIN_DIR}/ride-height-patch"
-# a200-look-patch makes the a200 look like the real one: the right wheels' visual turned by pi about z in both wheel
-# macros (the one-sided indoor mesh shows its rim outward on both sides), the indoor wheel's and the chassis visual
-# pointed at this robot's wheel (real rims, measured tread radius) and recolored chassis in husky_extras_description
-# (built below).  Visual only; copied into the offboard container for the same reason.
-A200_LOOK_PATCH_BIN="${BIN_DIR}/a200-look-patch"
+PLATFORM_VISUALS_PATCH_BIN="${BIN_DIR}/platform-visuals-patch"
+# Their copies under earlier names, which the boot service no longer calls: removed where still installed.
+RETIRED_PATCH_BINS="${BIN_DIR}/urdf-physics-patch ${BIN_DIR}/sensor-mesh-uri-patch ${BIN_DIR}/a200-look-patch"
 
 # FOUR files live in the rg6 workspace, not in setup/, and each can be taken either from a built workspace or
 # straight from the sources: rg6_moveit_patch (the SRDF patch), rg6_grip_bridge.py (the gripper driver), its
@@ -502,10 +491,10 @@ verify_deployments() {
     local -a MANIFEST=(
         "${PY_PATH}|scripts/boot_patches.py"
         "${WD_BIN}|scripts/manipulators_watchdog.sh"
-        "${URDF_PHYSICS_PATCH_BIN}|scripts/patch_urdf_physics.py"
-        "${SENSOR_MESH_URI_PATCH_BIN}|scripts/patch_sensor_mesh_uri.py"
+        "${PHYSICS_PATCH_BIN}|scripts/patch_physics.py"
+        "${REALSENSE_PATCH_BIN}|scripts/patch_realsense.py"
         "${RIDE_HEIGHT_PATCH_BIN}|scripts/patch_ride_height.py"
-        "${A200_LOOK_PATCH_BIN}|scripts/patch_a200_look.py"
+        "${PLATFORM_VISUALS_PATCH_BIN}|scripts/patch_platform_visuals.py"
         # Templates: hashed as this run renders them.
         "${UNIT_PATH}|systemd/clearpath-custom-setup.service.in"
         "${UR_DASH_WRAPPER}|systemd/ur-dashboard.sh.in"
@@ -1047,23 +1036,9 @@ else
     echo ">>> husky: skipped (the existing build stays)."
 fi
 
-# --- install the five patch tools as root-owned copies ----------------------
-# The boot service clearpath-custom-setup runs as root: it hooks the RG6 into
-# the generated MoveIt config (rg6_moveit_patch), puts physical properties into
-# the apt descriptions the generator reads (patch_urdf_physics), rewrites the
-# sensor mesh URIs the foxglove_bridge will only serve as package://
-# (patch_sensor_mesh_uri), puts the loaded wheel radius into the a200
-# description (patch_ride_height) and fixes the a200's look -- right wheels'
-# visual, chassis color (patch_a200_look). None of them may be called from where it is edited -
-# running user-writable code as root on every boot is a privilege escalation
-# (whoever can write there gets root; via git pull even the remote repo). Hence
-# root-owned copies: they only change through another installer run.
-#
-# They differ in WHERE they come from, and only there. rg6_moveit_patch is a
-# file of the rg6 workspace (rg6_tool_src), so it is installed here on
-# its own. The other four are scripts of setup/ and take the same route as
-# every other one here (repo_file: next to the installer, then the checkout,
-# then main) -- hence one function for both, further down.
+# --- install the patchers as root-owned copies -------------------------------
+# The boot service runs them as root, so none may run from where a user can edit it (through git pull even the
+# remote repo); a root-owned copy changes only with another installer run.
 
 # Whether one file parses as python3.  Shared by install_repo_tool and the rg6_moveit_patch block below: the
 # check guards WHAT is installed (Python run as root at boot), not where it comes from.
@@ -1135,14 +1110,20 @@ install_repo_tool() {
 }
 
 # '|| true': a missing patcher degrades that one patch at boot (see above), it must not kill the installer.
-install_repo_tool scripts/patch_sensor_mesh_uri.py "$SENSOR_MESH_URI_PATCH_BIN" \
-    "$SENSOR_MESH_URI_PATCH_BIN" --dry-run || true
-install_repo_tool scripts/patch_urdf_physics.py "$URDF_PHYSICS_PATCH_BIN" \
-    "$URDF_PHYSICS_PATCH_BIN" --dry-run || true
+install_repo_tool scripts/patch_realsense.py "$REALSENSE_PATCH_BIN" \
+    "$REALSENSE_PATCH_BIN" --dry-run || true
+install_repo_tool scripts/patch_physics.py "$PHYSICS_PATCH_BIN" \
+    "$PHYSICS_PATCH_BIN" --dry-run || true
 install_repo_tool scripts/patch_ride_height.py "$RIDE_HEIGHT_PATCH_BIN" \
     "$RIDE_HEIGHT_PATCH_BIN" --dry-run || true
-install_repo_tool scripts/patch_a200_look.py "$A200_LOOK_PATCH_BIN" \
-    "$A200_LOOK_PATCH_BIN" --dry-run || true
+install_repo_tool scripts/patch_platform_visuals.py "$PLATFORM_VISUALS_PATCH_BIN" \
+    "$PLATFORM_VISUALS_PATCH_BIN" --dry-run || true
+for retired in $RETIRED_PATCH_BINS; do
+    if [ -f "$retired" ]; then
+        echo ">>> Removing ${retired}: the boot service calls the patcher under its current name"
+        rm -f "$retired"
+    fi
+done
 
 # --- UR dashboard_client as a boot service (optional) ----------------------
 # Provides the dashboard services (power_on/brake_release/unlock_protective_stop/
@@ -1777,14 +1758,14 @@ echo "  ${WD_TIMER}    : driver reconnect on a late arm power-up OR a stuck reco
 echo "  clearpath-manipulators.service.d/override.conf : SIGINT stop drop-in (clean driver shutdown, prevents the socket collision on reconnect)"
 [ -f "$RG6_MOVEIT_PATCH_BIN" ] && \
 echo "  ${RG6_MOVEIT_PATCH_BIN}     : root-owned copy of rg6_moveit_patch (used by the boot service, updated only by the installer)"
-[ -f "$URDF_PHYSICS_PATCH_BIN" ] && \
-echo "  ${URDF_PHYSICS_PATCH_BIN}   : root-owned copy of scripts/patch_urdf_physics.py (used by the boot service, updated only by the installer)"
-[ -f "$SENSOR_MESH_URI_PATCH_BIN" ] && \
-echo "  ${SENSOR_MESH_URI_PATCH_BIN}: root-owned copy of scripts/patch_sensor_mesh_uri.py (same; offboard too)"
+[ -f "$PHYSICS_PATCH_BIN" ] && \
+echo "  ${PHYSICS_PATCH_BIN}        : root-owned copy of scripts/patch_physics.py (used by the boot service, updated only by the installer)"
+[ -f "$REALSENSE_PATCH_BIN" ] && \
+echo "  ${REALSENSE_PATCH_BIN}      : root-owned copy of scripts/patch_realsense.py (same; offboard too)"
 [ -f "$RIDE_HEIGHT_PATCH_BIN" ] && \
 echo "  ${RIDE_HEIGHT_PATCH_BIN}    : root-owned copy of scripts/patch_ride_height.py (same; offboard too)"
-[ -f "$A200_LOOK_PATCH_BIN" ] && \
-echo "  ${A200_LOOK_PATCH_BIN}   : root-owned copy of scripts/patch_a200_look.py (same; offboard too)"
+[ -f "$PLATFORM_VISUALS_PATCH_BIN" ] && \
+echo "  ${PLATFORM_VISUALS_PATCH_BIN}: root-owned copy of scripts/patch_platform_visuals.py (same; offboard too)"
 echo "  husky_octomap_feed : depth─▶PointCloud2 for MoveIt's octomap; clearpath-platform-extras starts it"
 [ -z "$(lidar_missing)" ] && \
 echo "  lidar apt packages : rslidar_sdk, pointcloud_to_laserscan, geometric_shapes for the self filter"

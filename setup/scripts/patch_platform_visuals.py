@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-"""patch_a200_look: makes the a200 look like the a200-0553 -- rims outward and real, chassis and camera in its colors.
+"""patch_platform_visuals: makes Clearpath's platform look like the a200-0553 -- rims outward and real, its colors.
 
 The right wheels' visual is turned by pi about z: the indoor wheel mesh is one-sided along the axle, and the real
-Husky mounts the same wheel turned, not mirrored, so the tread runs the right way.  The visuals of the indoor wheel,
-the chassis and the wrist D435 point at ``husky_extras_description``'s meshes, which carry the real rims, the tread
-radius and the colors that one URDF material per link cannot.  The D435's collision box moves back onto the camera's
-visual body, its front face on the glass; it is the one collision edit, and no frame, joint or inertial changes.
+Husky mounts the same wheel turned, not mirrored, so the tread runs the right way.  The visuals of the indoor wheel
+and the chassis point at ``husky_extras_description``'s meshes, which carry the real rims, the tread radius and the
+colors that one URDF material per link cannot.  Only visuals change: no frame, joint, inertial or collision.
 robot.yaml reaches none of these literals, so the macros are patched after apt and before the generator,
 idempotently, with a ``.bak``; an anchor that stops matching is reported, never guessed.
 
 Invocations:
   Robot:    from boot_patches.py (per boot, before clearpath-robot-generate)
   Offboard: offboard entrypoint.sh, before the generate_* runs
-  Manual:   a200-look-patch --dry-run
+  Manual:   platform-visuals-patch --dry-run
 
 Self-contained, needs only python3 (no ROS, no PyYAML): the robot and the offboard image each run a copy of this file.
 """
@@ -28,7 +27,7 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
-TAG = "patch_a200_look"
+TAG = "patch_platform_visuals"
 
 #: Written above every line this patcher rewrites, so a reader of an apt-owned file sees where it came from.  Fixed
 #: text, not the module's name: the check for an already patched file looks for it.  XML forbids a double dash in a
@@ -62,49 +61,17 @@ WHEEL_MESH_NEW = '<mesh filename="package://husky_extras_description/meshes/a200
 #: origin :func:`patch_wheel_text` puts there, so the two edits compose in any order.
 WHEEL_VISUAL_RX = re.compile(r"(<visual>(?:(?!</visual>).)*?\n)([ \t]*)" + re.escape(WHEEL_MESH_OLD), re.S)
 
-#: The D435 visual's mesh in either form, from apt or after ``patch_sensor_mesh_uri``, so the two compose in any
-#: order; and the a200-0553's colored D435 in ``husky_extras_description``, in the same frame.
-D435_MESH_OLD = re.compile(
-    r'<mesh filename="(?:file://\$\(find realsense2_description\)|package://realsense2_description)'
-    r'/meshes/d435\.dae" />'
-)
-D435_MESH_NEW = '<mesh filename="package://husky_extras_description/meshes/d435.dae" />'
-
-#: The camera link's visual up to the mesh line; group 2 keeps its indentation.  The link name is part of the anchor,
-#: as for the chassis: only the mesh in ``${name}_link``'s ``use_mesh`` branch.
-D435_VISUAL_RX = re.compile(
-    r'(<link name="\$\{name\}_link">\s*<visual>(?:(?!</visual>).)*?\n)([ \t]*)' + D435_MESH_OLD.pattern, re.S
-)
-
-#: The D435 collision box's origin as shipped, centered on the link along x, and the one that puts its front face on
-#: the glass, where the visual body starts.  Upstream's own offsets rather than a literal, so the box follows them.
-D435_COLLISION_ORIGIN_OLD = '<origin xyz="0 ${-d435_cam_depth_py} 0" rpy="0 0 0"/>'
-D435_COLLISION_ORIGIN_NEW = (
-    '<origin xyz="${d435_zero_depth_to_glass + d435_glass_to_front - d435_cam_depth/2} ${-d435_cam_depth_py} 0" '
-    'rpy="0 0 0"/>'
-)
-
-#: The camera link up to its ``<collision>`` and the origin line below it; group 2 keeps its indentation.  The same
-#: line stands in the visual's ``use_mesh:=false`` branch, which stays as upstream ships it.
-D435_COLLISION_RX = re.compile(
-    r'(<link name="\$\{name\}_link">(?:(?!</link>).)*?<collision>[ \t]*\n)([ \t]*)'
-    + re.escape(D435_COLLISION_ORIGIN_OLD),
-    re.S,
-)
-
 #: A glob, not a fixed distro: the robot and the offboard image each bring their own, and a hard-coded one would stop
 #: matching silently when either moves.
 ROS_SHARE_GLOB = "/opt/ros/*/share"
 
 PACKAGE = "clearpath_platform_description"
-SENSORS_PACKAGE = "clearpath_sensors_description"
 
 #: Both wheel macros, since robot.yaml picks the fitted one.  Named, not globbed: a variant upstream renames has to be
 #: reported, which a glob would just stop finding.
 VARIANTS = ("indoor", "outdoor")
 XACRO_REL = "urdf/a200/drivetrain/wheels/{variant}.urdf.xacro"
 CHASSIS_REL = "urdf/a200/a200.urdf.xacro"
-D435_REL = "urdf/intel/d435.urdf.xacro"
 
 
 def log(msg, err=False):
@@ -150,7 +117,7 @@ def _well_formed(content, patched):
 def _swap(content, rx, new, what):
     """Put ``new`` and the marker above it where ``rx`` matches exactly once.
 
-    String surgery rather than an XML round trip, for the reason ``patch_urdf_physics.element_spans`` gives;
+    String surgery rather than an XML round trip, for the reason ``patch_physics.element_spans`` gives;
     well-formedness is checked on the result.  ``rx`` keeps everything up to the rewritten line in group 1 and that
     line's indentation in group 2.
 
@@ -184,21 +151,9 @@ def patch_wheel_mesh_text(content):
     return _swap(content, WHEEL_VISUAL_RX, WHEEL_MESH_NEW, "wheel visual mesh(es)")
 
 
-def patch_d435_text(content):
-    """Point the camera link's visual of the D435 macro at the a200-0553's colored D435 mesh (:func:`_swap`); it
-    matches the mesh line with ``patch_sensor_mesh_uri`` applied or not, so the order of the two does not matter."""
-    return _swap(content, D435_VISUAL_RX, D435_MESH_NEW, "D435 visual mesh(es)")
-
-
-def patch_d435_collision_text(content):
-    """Move the D435 macro's collision box back along x onto the camera's visual body (:func:`_swap`); it matches
-    with the visual's mesh swapped by :func:`patch_d435_text` or not, so the order of the two does not matter."""
-    return _swap(content, D435_COLLISION_RX, D435_COLLISION_ORIGIN_NEW, "D435 collision origin(s)")
-
-
 def patch_file(path, patcher, dry_run):
-    """Apply ``patcher`` (:func:`patch_wheel_text`, :func:`patch_wheel_mesh_text`, :func:`patch_chassis_text`,
-    :func:`patch_d435_text` or :func:`patch_d435_collision_text`) to one file.
+    """Apply ``patcher`` (:func:`patch_wheel_text`, :func:`patch_wheel_mesh_text` or :func:`patch_chassis_text`) to
+    one file.
 
     :returns: ``"changed"``, ``"clean"`` or ``"failed"`` -- the last one when the file cannot be read or written or
         the anchor does not match, each logged on stderr with the reason.
@@ -233,13 +188,10 @@ def targets(share):
     wheels = "the right wheels' visual turned by pi about z"
     macros = [(os.path.join(package, XACRO_REL.format(variant=v)), patch_wheel_text, wheels) for v in VARIANTS]
     indoor = os.path.join(package, XACRO_REL.format(variant="indoor"))
-    camera = os.path.join(share, SENSORS_PACKAGE, D435_REL)
     return [
         *macros,
         (indoor, patch_wheel_mesh_text, "the indoor wheel mesh swapped for the a200-0553's rims and tread radius"),
         (os.path.join(package, CHASSIS_REL), patch_chassis_text, "the chassis mesh swapped for the recolored one"),
-        (camera, patch_d435_text, "the D435 mesh swapped for the colored one"),
-        (camera, patch_d435_collision_text, "the D435 collision box moved back onto its visual body"),
     ]
 
 
@@ -254,8 +206,8 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     shares = sorted(share for share in glob.glob(args.ros_share) if os.path.isdir(os.path.join(share, PACKAGE)))
-    # Finding nothing is an error: the a200 would fall back to the upstream look unseen.  The nonzero exit is what the
-    # offboard entrypoint and the boot service (run_root_tool) log; neither stops on it.
+    # Finding nothing is an error: the platform would fall back to the upstream look unseen.  The nonzero exit is what
+    # the offboard entrypoint and the boot service (run_root_tool) log; neither stops on it.
     if not shares:
         log(f"WARN: no {PACKAGE} under {args.ros_share} -- package missing or moved?", err=True)
         return 1
@@ -275,9 +227,9 @@ def main(argv=None) -> int:
         did = "would patch" if args.dry_run else "patched"
         log(f"{did}: {', '.join(changed)}.")
     elif not failed:
-        log(f"a200 look already patched -- no change ({len(results)} edit(s) checked).")
+        log(f"platform visuals already patched -- no change ({len(results)} edit(s) checked).")
     if failed:
-        log(f"failed to patch: {', '.join(failed)} -- that part of the a200 keeps the upstream look.", err=True)
+        log(f"failed to patch: {', '.join(failed)} -- that part of the platform keeps the upstream look.", err=True)
         return 1
     return 0
 
