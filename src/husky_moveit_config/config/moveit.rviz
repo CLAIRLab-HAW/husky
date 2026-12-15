@@ -1,14 +1,11 @@
-# RViz config: MoveIt MotionPlanning against the robot's move_group
-# (namespace a200_0553). Every robot-side topic/action is wired to
-# /a200_0553/... . With a different namespace, view-moveit rewrites the paths
-# by sed (or adjust CLEARPATH_NS).
+# RViz config: MoveIt MotionPlanning against the robot's move_group (namespace a200_0553). Every robot-side topic/action
+# is wired to /a200_0553/... . With a different namespace, view-moveit rewrites the paths by sed (or adjust
+# CLEARPATH_NS).
 #
-# Purpose-built rather than Clearpath's stock moveit.rviz: the latter has
-# 'Move Group Namespace: '' (an empty string) and relative topics -> the plugin
-# connects /move_group (global, non-existent) instead of /a200_0553/move_group
-# -> a recurring "Failed to get parameters" warning, no interactive marker, no
-# default poses. Here ABSOLUTE paths + rviz2 global (no __ns) -> unambiguous
-# name resolution.
+# Purpose-built rather than Clearpath's stock moveit.rviz: the latter has 'Move Group Namespace: '' (an empty string)
+# and relative topics -> the plugin connects /move_group (global, non-existent) instead of /a200_0553/move_group -> a
+# recurring "Failed to get parameters" warning, no interactive marker, no default poses. Here ABSOLUTE paths + rviz2
+# global (no __ns) -> unambiguous name resolution.
 Panels:
   - Class: rviz_common/Displays
     Name: Displays
@@ -37,10 +34,9 @@ Visualization Manager:
       Name: MotionPlanning
       Enabled: true
       Move Group Namespace: /a200_0553
-      # IMPORTANT: a bare name (no path!). MoveIt builds a helper node
-      # 'rviz_ssp_robot_description' out of it and combines it with "Move Group
-      # Namespace" into the topic/param /a200_0553/robot_description. A full path
-      # here yields an invalid node name (a slash) -> the model does not load.
+      # IMPORTANT: a bare name (no path!). MoveIt builds a helper node 'rviz_ssp_robot_description' out of it and
+      # combines it with "Move Group Namespace" into the topic/param /a200_0553/robot_description. A full path here
+      # yields an invalid node name (a slash) -> the model does not load.
       Robot Description: robot_description
       MoveIt_Warehouse_Host: 127.0.0.1
       MoveIt_Warehouse_Port: 33829
@@ -79,15 +75,14 @@ Visualization Manager:
         Interrupt Display: false
   Global Options:
     Background Color: 48; 48; 48
-    # base_footprint = the ground projection under the robot (URDF chain
-    # base_link -> base_footprint, z=-0.13228): the grid therefore lies on the
-    # real floor and the Husky stands ON the grid instead of half inside it
-    # (base_link sits 13 cm above the floor at the lower chassis edge).
+    # base_footprint = the ground projection under the robot (URDF chain base_link -> base_footprint, z=-0.13228): the
+    # grid therefore lies on the real floor and the Husky stands ON the grid instead of half inside it (base_link sits
+    # 13 cm above the floor at the lower chassis edge).
     Fixed Frame: base_footprint
     Frame Rate: 30
   Tools:
-    # Interact MUST be present (and active), otherwise the interactive MoveIt
-    # markers cannot be grabbed -> every click only turns the camera.
+    # Interact MUST be present (and active), otherwise the interactive MoveIt markers cannot be grabbed -> every click
+    # only turns the camera.
     - Class: rviz_default_plugins/Interact
       Hide Inactive Objects: true
     - Class: rviz_default_plugins/MoveCamera
@@ -105,9 +100,8 @@ Visualization Manager:
       Yaw: 0.8
       Name: Current View
 Window Geometry:
-  # Fits the 1600x900 noVNC desktop (entrypoint.sh Xvfb, NOVNC_WIDTH/HEIGHT):
-  # height = 900 - 20 for the fluxbox title bar, X/Y=0 -> no clipping in the
-  # browser. noVNC additionally defaults to local scaling (see the Dockerfile).
+  # Fits the 1600x900 noVNC desktop (entrypoint.sh Xvfb, NOVNC_WIDTH/HEIGHT): height = 900 - 20 for the fluxbox title
+  # bar, X/Y=0 -> no clipping in the browser. noVNC additionally defaults to local scaling (see the Dockerfile).
   Width: 1600
   Height: 880
   X: 0
