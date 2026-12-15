@@ -118,15 +118,14 @@ def main(argv=None) -> int:
     class OctomapFeed(Node):
         def __init__(self) -> None:
             super().__init__("octomap_feed")
-            # Absolute and required: the node runs outside the robot's namespace (octomap_feed.launch.py says why).
-            ns = self.declare_parameter("camera_ns", "").value
-            if not ns.startswith("/"):
-                raise ValueError("camera_ns is required: the wrist camera's absolute namespace")
+            # The camera's absolute namespace names the three topics, or each is given itself: the node runs outside
+            # the robot's namespace (octomap_feed.launch.py says why), so neither has a default.
+            ns = self.declare_parameter("camera_ns", "").value.rstrip("/")
             # Driver-registered aligned depth (robot.yaml align_depth.enable): in the realsense2_camera driver this is
             # '.../image', NOT '.../image_raw' (contract profile camera.depth).
-            self.depth_topic = self.declare_parameter("depth_topic", f"{ns}/aligned_depth_to_color/image").value
-            self.info_topic = self.declare_parameter("info_topic", f"{ns}/aligned_depth_to_color/camera_info").value
-            self.cloud_topic = self.declare_parameter("cloud_topic", f"{ns}/octomap_points").value
+            self.depth_topic = self._topic("depth_topic", ns, "aligned_depth_to_color/image")
+            self.info_topic = self._topic("info_topic", ns, "aligned_depth_to_color/camera_info")
+            self.cloud_topic = self._topic("cloud_topic", ns, "octomap_points")
             self.rate_hz = float(self.declare_parameter("rate_hz", 5.0).value)
             self.stride = int(self.declare_parameter("stride", 2).value)
             # Near clip 0.3 m = the D435's own near limit (robot.yaml depth_module.min_distance, hardware around
@@ -167,6 +166,12 @@ def main(argv=None) -> int:
                 f"@ {self.rate_hz:.1f} Hz, stride {self.stride}, "
                 f"z {self.min_depth:.2f}..{self.max_depth:.2f} m"
             )
+
+        def _topic(self, parameter: str, ns: str, name: str) -> str:
+            topic = self.declare_parameter(parameter, f"{ns}/{name}" if ns else "").value
+            if not topic.startswith("/"):
+                raise ValueError(f"{parameter} is unset: give camera_ns, the wrist camera's absolute namespace")
+            return topic
 
         def _on_parameters(self, parameters: list) -> SetParametersResult:
             for parameter in parameters:
