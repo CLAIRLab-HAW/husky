@@ -2,7 +2,7 @@
 
 The graph of this robot is namespaced throughout; tf2 however broadcasts on the ABSOLUTE names /tf and /tf_static,
 where the node namespace does not take effect.  If the remap is missing, a node publishes globally while all the others
-listen on /a200_0553/tf -- and there is no error message, only an empty TF chain.  Exactly that has happened in the
+listen on the namespace's tf -- and there is no error message, only an empty TF chain.  Exactly that has happened in the
 mock once already (scripts/mock, comment at the robot_state_publisher).
 
 Needs neither ROS nor Docker.
@@ -12,7 +12,7 @@ from husky_navigation import wiring
 
 
 def test_the_scan_topic_sits_beside_the_points_topic():
-    assert wiring.scan_topic() == "/a200_0553/sensors/lidar3d_0/scan"
+    assert wiring.scan_topic() == "sensors/lidar3d_0/scan"
 
 
 def test_the_scan_reads_the_points_without_the_robot():
@@ -48,4 +48,10 @@ def test_the_scan_range_starts_beyond_the_robot_itself():
 
 
 def test_cmd_vel_goes_to_the_twist_mux_external_input():
-    assert wiring.cmd_vel_topic() == "/a200_0553/cmd_vel"
+    assert wiring.cmd_vel_topic() == "cmd_vel"
+
+
+def test_every_topic_is_relative_to_the_namespace():
+    """The namespace is the launch's argument, robot.yaml's -- a leading slash would put a topic outside it."""
+    topics = [getattr(wiring, name)() for name in wiring.__all__ if name.endswith("_topic")]
+    assert topics and not [topic for topic in topics if topic.startswith("/")]

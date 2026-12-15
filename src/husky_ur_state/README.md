@@ -89,7 +89,7 @@ Clearpath: `joint_state_broadcaster`, `arm_0_joint_trajectory_controller`,
 `config/extra_controllers.yaml`) and starts the mode manager:
 
 ```bash
-ros2 launch husky_ur_state arm_controllers.launch.py
+ros2 launch husky_ur_state arm_controllers.launch.py namespace:=a200_0553
 ```
 
 Modes (default; `mode_names`/`mode_controllers` parameters overridable) — one
@@ -170,9 +170,9 @@ The complete safety handling now lives in `robot_state_helper` (called from
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `set_mode_action` | `/a200_0553/manipulators/ur_robot_state_helper/set_mode` | Action name of the `robot_state_helper`. |
-| `dashboard_ns` | `/a200_0553/manipulators/dashboard_client` | For `get_safety_mode` + `get_robot_mode` (CB3 wait time / idempotent `prepare` pre-check). |
-| `io_status_ns` | `/a200_0553/manipulators/io_and_status_controller` | For `robot_program_running` (ExternalControl active? → idempotent `prepare` pre-check). |
+| `set_mode_action` | `ur_robot_state_helper/set_mode` | Action name of the `robot_state_helper`, relative like the others: the node runs in the manipulators namespace. |
+| `dashboard_ns` | `dashboard_client` | For `get_safety_mode` + `get_robot_mode` (CB3 wait time / idempotent `prepare` pre-check). |
+| `io_status_ns` | `io_and_status_controller` | For `robot_program_running` (ExternalControl active? → idempotent `prepare` pre-check). |
 | `service_timeout` | `10.0` | Timeout when waiting for action server/service (s). |
 | `action_timeout` | `120.0` | Max. wait time for the `SetMode` result (mode transition). |
 | `protective_stop_wait` | `6.0` | Wait time before the `SetMode` goal on `PROTECTIVE_STOP` (CB3 ≥ 5 s). |
@@ -210,16 +210,13 @@ source install/setup.bash
 ```bash
 # starts dashboard_client + robot_state_helper + ur_state_manager (adapter)
 # robot_ip 192.168.131.40, headless_mode:=true
-ros2 launch husky_ur_state husky_ur_state.launch.py
+ros2 launch husky_ur_state husky_ur_state.launch.py namespace:=a200_0553
 
 # if the dashboard_client is already running elsewhere:
-ros2 launch husky_ur_state husky_ur_state.launch.py start_dashboard_client:=false
+ros2 launch husky_ur_state husky_ur_state.launch.py namespace:=a200_0553 start_dashboard_client:=false
 
 # or just the adapter directly (requires robot_state_helper to already be running):
-ros2 run husky_ur_state state_manager --ros-args \
-  -r __ns:=/a200_0553/manipulators \
-  -p set_mode_action:=/a200_0553/manipulators/ur_robot_state_helper/set_mode \
-  -p dashboard_ns:=/a200_0553/manipulators/dashboard_client
+ros2 run husky_ur_state state_manager --ros-args -r __ns:=/a200_0553/manipulators
 ```
 
 ### Using

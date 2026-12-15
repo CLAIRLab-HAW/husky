@@ -100,11 +100,12 @@ set -euo pipefail
 # (gripper/ and description/, the hands and tool macros MARWIN 5 carries as well).
 HUSKY_REPO_URL="https://github.com/CLAIRLab-HAW/husky.git"
 TOOLS_REPO_URL="https://github.com/CLAIRLab-HAW/tools.git"
-# UR control box + manipulators namespace: ONE source for dashboard, watchdog
-# and calibration -- the templates under systemd/ name them as @ARM_ROBOT_IP@ and @MANIP_NS@.
+# UR control box, the robot's namespace (robot.yaml's system.ros2.namespace) and the arms' under it: ONE source for
+# the units -- the templates under systemd/ name them as @ARM_ROBOT_IP@, @ROBOT_NS@ and @MANIP_NS@.
 # shellcheck disable=SC2034  # read only through render_template's ${!var}, which shellcheck cannot follow
 ARM_ROBOT_IP="192.168.131.40"
-MANIP_NS="/a200_0553/manipulators"
+ROBOT_NS="a200_0553"
+MANIP_NS="/${ROBOT_NS}/manipulators"
 BIN_DIR="/usr/local/bin"
 PY_PATH="${BIN_DIR}/clearpath-custom-setup.py"
 UNIT_NAME="clearpath-custom-setup.service"
@@ -1801,7 +1802,7 @@ echo "  journalctl -u ${USM_UNIT} -b"
 echo "  journalctl -t manipulators-watchdog -b   # + 'systemctl list-timers ${WD_TIMER}'"
 echo "  journalctl -u clearpath-platform-extras -b | grep octomap_feed   # + 'ros2 topic hz …/camera_0/octomap_points'"
 [ -z "$(lidar_missing)" ] && \
-echo "  journalctl -u clearpath-platform-extras -b   # + 'ros2 topic hz /a200_0553/sensors/lidar3d_0/points'"
+echo "  journalctl -u clearpath-platform-extras -b   # + 'ros2 topic hz /${ROBOT_NS}/sensors/lidar3d_0/points'"
 [ -f "$MD_UNIT_PATH" ] && \
 echo "  journalctl -u ${MD_UNIT} -b   # + 'ros2 topic echo ${MANIP_NS%/manipulators}/diagnostics_agg'"
 [ -f "$BT_JOY_DBUS_POLICY" ] && \

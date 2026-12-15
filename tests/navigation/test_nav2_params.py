@@ -22,15 +22,24 @@ def params() -> dict:
     return yaml.safe_load(PARAMS_PATH.read_text(encoding="utf-8"))
 
 
+#: What navigation.launch.py spells the robot's namespace in for (ReplaceString), before it puts the file under it.
+NAMESPACE_PLACEHOLDER = "<robot_namespace>"
+
+
 def _node(params: dict, name: str) -> dict:
-    return params[wiring.NAMESPACE][name]["ros__parameters"]
+    return params[name]["ros__parameters"]
 
 
-def test_every_node_lives_in_the_robot_namespace(params):
-    assert list(params) == [wiring.NAMESPACE], (
-        "Nav2 parameters outside the namespace do not take effect -- the "
-        "nodes start with their defaults and nobody says so."
-    )
+def test_the_file_names_no_namespace_and_takes_it_from_the_launch(params):
+    """navigation.launch.py puts the file under the robot's namespace (RewrittenYaml, root_key): a namespace stated here
+    would nest a second one, and the nodes would start with their defaults without a word."""
+    assert {"bt_navigator", "controller_server", "planner_server"} <= set(params), "the top level is not the nodes"
+    launch = (PARAMS_PATH.parents[1] / "launch" / "navigation.launch.py").read_text(encoding="utf-8")
+    assert f'"{NAMESPACE_PLACEHOLDER}"' in launch and "root_key=namespace" in launch
+
+
+def _absolute(topic: str) -> str:
+    return f"{NAMESPACE_PLACEHOLDER}/{topic}"
 
 
 # Every Nav2 node that writes to cmd_vel itself.  The parameter applies PER NODE -- setting it only on the
@@ -81,9 +90,10 @@ def test_both_costmaps_mark_and_clear_from_the_lidars_points(params):
     """The RS16's points, not the scan derived from them -- a voxel layer sees the heights the scan's band drops --
     and without the robot's own body, which the arm reaching out would otherwise put ahead of it."""
     for name in ("local_costmap", "global_costmap"):
-        layer = params[wiring.NAMESPACE][name][name]["ros__parameters"]["obstacle_layer"]
+        layer = params[name][name]["ros__parameters"]["obstacle_layer"]
         sources = layer["observation_sources"].split()
-        assert {layer[s]["topic"] for s in sources} == {wiring.filtered_points_topic()}
+        # Absolute: Jazzy's costmap resolves a relative topic in its own sub-namespace, not the robot's.
+        assert {layer[s]["topic"] for s in sources} == {_absolute(wiring.filtered_points_topic())}
         assert any(layer[s]["marking"] for s in sources) and any(layer[s]["clearing"] for s in sources)
 
 
@@ -93,7 +103,7 @@ def test_the_footprint_covers_the_husky(params):
     import ast
 
     for name in ("local_costmap", "global_costmap"):
-        costmap = params[wiring.NAMESPACE][name][name]["ros__parameters"]
+        costmap = params[name][name]["ros__parameters"]
         corners = ast.literal_eval(costmap["footprint"])
         xs, ys = [c[0] for c in corners], [c[1] for c in corners]
         assert min(xs) <= -0.495 and max(xs) >= 0.495 and min(ys) <= -0.335 and max(ys) >= 0.335
@@ -101,8 +111,8 @@ def test_the_footprint_covers_the_husky(params):
 
 
 def test_the_costmaps_are_anchored_in_the_documented_frames(params):
-    local = params[wiring.NAMESPACE]["local_costmap"]["local_costmap"]["ros__parameters"]
-    glob = params[wiring.NAMESPACE]["global_costmap"]["global_costmap"]["ros__parameters"]
+    local = params["local_costmap"]["local_costmap"]["ros__parameters"]
+    glob = params["global_costmap"]["global_costmap"]["ros__parameters"]
     assert local["global_frame"] == "odom"
     assert glob["global_frame"] == "map"
     assert local["robot_base_frame"] == wiring.BASE_FRAME
@@ -121,7 +131,7 @@ def test_the_velocity_limits_do_not_exceed_the_controller(params):
 def test_both_costmaps_see_the_lidars_points_up_to_above_the_arm(params):
     """A tabletop stands above the scan's height band; only the points in a voxel layer keep it marked."""
     for name in ("local_costmap", "global_costmap"):
-        layer = params[wiring.NAMESPACE][name][name]["ros__parameters"]["obstacle_layer"]
+        layer = params[name][name]["ros__parameters"]["obstacle_layer"]
         assert layer["plugin"] == "spatio_temporal_voxel_layer/SpatioTemporalVoxelLayer"
         assert layer["points_mark"]["min_obstacle_height"] > 0.0, "the floor is no obstacle"
         assert layer["points_mark"]["max_obstacle_height"] >= 1.2, "a tabletop meets the arm at ~0.75 m"
@@ -131,7 +141,7 @@ def test_a_mark_the_lidar_no_longer_sees_decays(params):
     """The RS16's 16 rings seldom pass through an old mark, so only decay clears most of them: 0.8 % of the global
     costmap was free after some driving with a voxel layer that kept its marks (2026-09-27)."""
     for name in ("local_costmap", "global_costmap"):
-        layer = params[wiring.NAMESPACE][name][name]["ros__parameters"]["obstacle_layer"]
+        layer = params[name][name]["ros__parameters"]["obstacle_layer"]
         assert layer["decay_model"] == 0 and 0.0 < layer["voxel_decay"] <= 30.0
         clear = layer["points_clear"]
         assert clear["model_type"] == 1, "the frustum of a 3D lidar, not of a depth camera"
@@ -143,7 +153,7 @@ def test_the_base_turns_on_the_spot_and_counts_it_as_progress(params):
     shim turns the base, the progress checker counts the turn, and a recovery spins."""
     import xml.etree.ElementTree as ET
 
-    ns = params[wiring.NAMESPACE]
+    ns = params
     planner = ns["planner_server"]["ros__parameters"]["GridBased"]
     assert planner["plugin"] == "nav2_smac_planner::SmacPlannerLattice"
     assert "/diff/" in planner["lattice_filepath"]

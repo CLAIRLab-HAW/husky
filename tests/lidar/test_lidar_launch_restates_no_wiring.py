@@ -12,7 +12,7 @@ import pytest
 LAUNCH_DIR = Path(__file__).resolve().parents[2] / "src" / "husky_lidar" / "launch"
 
 #: Values that may stand in exactly one place: in husky_lidar.wiring.
-WIRED_LITERALS = ("/a200_0553/sensors/lidar3d_0/points", "lidar3d_0_laser")
+WIRED_LITERALS = ("sensors/lidar3d_0/points", "lidar3d_0_laser")
 
 
 @pytest.mark.parametrize("launch_file", sorted(LAUNCH_DIR.glob("*.launch.py")), ids=lambda p: p.name)

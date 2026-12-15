@@ -1,5 +1,6 @@
 """Nav2 for the a200-0553.
 
+namespace:=<ns>       the robot's namespace, robot.yaml's system.ros2.namespace; every node runs in it
 localization:=none    static_transform_publisher supplies map ─▶ odom
 localization:=amcl    AMCL against the stored map (needs scans)
 localization:=slam    slam_toolbox maps and supplies map ─▶ odom itself, and the map -- no stored one then
@@ -17,11 +18,13 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction, TimerAction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node, SetParameter
+from nav2_common.launch import ReplaceString, RewrittenYaml
 
 from husky_navigation import share, wiring
 
 _HERE = str(share())
 PARAMS = os.path.join(_HERE, "config", "nav2_params.yaml")
+SLAM_PARAMS = os.path.join(_HERE, "config", "slam_toolbox.yaml")
 MAPS = os.path.join(_HERE, "maps")
 TREES = os.path.join(_HERE, "config", "behavior_trees")
 
@@ -48,12 +51,20 @@ _CORE_NODES = ["map_server", "controller_server", "planner_server", "behavior_se
 _LIFECYCLE_SETTLE_S = 8.0
 
 
+def _in_namespace(path: str, namespace: str) -> RewrittenYaml:
+    """A parameter file under ``namespace``, with its absolute names (``<robot_namespace>/...``) spelled in it."""
+    absolute = ReplaceString(source_file=path, replacements={"<robot_namespace>": f"/{namespace}"})
+    return RewrittenYaml(source_file=absolute, param_rewrites={}, root_key=namespace, convert_types=True)
+
+
 def _setup(context, *args, **kwargs):
+    namespace = LaunchConfiguration("namespace").perform(context).strip("/")
     localization = LaunchConfiguration("localization").perform(context)
     sim_time = LaunchConfiguration("use_sim_time").perform(context) == "true"
     map_file = LaunchConfiguration("map").perform(context)
 
-    common = dict(namespace=wiring.NAMESPACE, output="screen", remappings=wiring.TF_REMAPS)
+    params = _in_namespace(PARAMS, namespace)
+    common = dict(namespace=namespace, output="screen", remappings=wiring.TF_REMAPS)
     # SetParameter reaches every Node after it: a costmap on the wall clock drops a scan stamped by a simulator's
     # /clock as too old, and slam_toolbox never maps.
     nodes = [
@@ -62,17 +73,17 @@ def _setup(context, *args, **kwargs):
             package="nav2_controller",
             executable="controller_server",
             name="controller_server",
-            parameters=[PARAMS],
+            parameters=[params],
             # By default controller_server publishes on cmd_vel in its own namespace -- that IS the twist_mux input
             # "external".
             **common,
         ),
-        Node(package="nav2_planner", executable="planner_server", name="planner_server", parameters=[PARAMS], **common),
+        Node(package="nav2_planner", executable="planner_server", name="planner_server", parameters=[params], **common),
         Node(
             package="nav2_behaviors",
             executable="behavior_server",
             name="behavior_server",
-            parameters=[PARAMS],
+            parameters=[params],
             **common,
         ),
         Node(
@@ -81,7 +92,7 @@ def _setup(context, *args, **kwargs):
             name="bt_navigator",
             # Upstream's trees, recovering on START_OCCUPIED as well (config/behavior_trees says why).
             parameters=[
-                PARAMS,
+                params,
                 {
                     "default_nav_to_pose_bt_xml": os.path.join(TREES, "navigate_to_pose_w_replanning_and_recovery.xml"),
                     "default_nav_through_poses_bt_xml": os.path.join(
@@ -104,13 +115,13 @@ def _setup(context, *args, **kwargs):
                 package="nav2_map_server",
                 executable="map_server",
                 name="map_server",
-                parameters=[PARAMS, {"yaml_filename": os.path.join(MAPS, map_file)}],
+                parameters=[params, {"yaml_filename": os.path.join(MAPS, map_file)}],
                 **common,
             )
         )
 
     if localization == "amcl":
-        nodes.append(Node(package="nav2_amcl", executable="amcl", name="amcl", parameters=[PARAMS], **common))
+        nodes.append(Node(package="nav2_amcl", executable="amcl", name="amcl", parameters=[params], **common))
         managed.insert(1, "amcl")
     elif localization == "slam":
         nodes.append(
@@ -120,7 +131,7 @@ def _setup(context, *args, **kwargs):
                 name="slam_toolbox",
                 # Jazzy's slam_toolbox is a lifecycle node: on its own it stays unconfigured, publishes no map and no
                 # map ─▶ odom, and every costmap waits for the frame (2026-09-27).  The manager brings it up first.
-                parameters=[os.path.join(_HERE, "config", "slam_toolbox.yaml"), {"use_lifecycle_manager": True}],
+                parameters=[_in_namespace(SLAM_PARAMS, namespace), {"use_lifecycle_manager": True}],
                 # It publishes the ABSOLUTE /map, and the costmap listens under the namespace -- the map arrived
                 # nowhere (2026-09-27).  The same bend as TF_REMAPS.
                 **{
@@ -176,6 +187,7 @@ def _setup(context, *args, **kwargs):
 def generate_launch_description():
     return LaunchDescription(
         [
+            DeclareLaunchArgument("namespace", description="the robot's namespace, robot.yaml's system.ros2.namespace"),
             DeclareLaunchArgument("localization", default_value="none", choices=["none", "amcl", "slam"]),
             DeclareLaunchArgument("map", default_value="empty_room.yaml"),
             DeclareLaunchArgument("use_sim_time", default_value="false", choices=["true", "false"]),

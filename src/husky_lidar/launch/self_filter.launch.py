@@ -2,9 +2,9 @@
 
 The one place that starts it.  lidar.launch.py includes it behind the driver, the container's mock includes it on the
 plant's clock, and ``up.sh --lidar on`` launches it on a running MuJoCo stack.  The node's names are relative; every
-one is mapped here onto husky_lidar.wiring.
+one is mapped here onto husky_lidar.wiring, in the robot's namespace.
 
-    ros2 launch husky_lidar self_filter.launch.py use_sim_time:=true
+    ros2 launch husky_lidar self_filter.launch.py namespace:=$CLEARPATH_NS use_sim_time:=true
 """
 
 from launch import LaunchDescription
@@ -19,13 +19,14 @@ from husky_lidar import RESPAWN_DELAY_S, wiring
 def generate_launch_description():
     return LaunchDescription(
         [
+            DeclareLaunchArgument("namespace", description="the robot's namespace, robot.yaml's system.ros2.namespace"),
             DeclareLaunchArgument(
                 "use_sim_time", default_value="false", description="the plant's clock, which stamps the points"
             ),
             Node(
                 package="husky_lidar",
                 executable="self_filter",
-                namespace=wiring.NAMESPACE,
+                namespace=LaunchConfiguration("namespace"),
                 parameters=[{"use_sim_time": ParameterValue(LaunchConfiguration("use_sim_time"), value_type=bool)}],
                 remappings=[
                     ("points", wiring.points_topic()),

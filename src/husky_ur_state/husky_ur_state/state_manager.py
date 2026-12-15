@@ -120,29 +120,21 @@ class StateManager(Node):
         super().__init__("ur_state_manager")
 
         # ---- parameters ---------------------------------------------------
-        # Action of the robot_state_helper. It runs (see the launch file) as
-        # node 'ur_robot_state_helper' in the manipulators namespace.
-        self.set_mode_action = self.declare_parameter(
-            "set_mode_action", "/a200_0553/manipulators/ur_robot_state_helper/set_mode"
-        ).value
+        # Every default is relative: this node runs in the manipulators namespace beside the helper, the dashboard
+        # client, the io_and_status_controller and the mode manager (husky_ur_state.launch.py).
+        self.set_mode_action = self.declare_parameter("set_mode_action", "ur_robot_state_helper/set_mode").value
         # Only needed for the CB3 wait before the (internally immediate) unlock; additionally for the idempotent
         # prepare pre-check (get_robot_mode).
-        dashboard_ns = self.declare_parameter("dashboard_ns", "/a200_0553/manipulators/dashboard_client").value.rstrip(
-            "/"
-        )
+        dashboard_ns = self.declare_parameter("dashboard_ns", "dashboard_client").value.rstrip("/")
         # io_and_status_controller: supplies robot_program_running (is ExternalControl active?) for the idempotent
         # prepare pre-check.
-        io_status_ns = self.declare_parameter(
-            "io_status_ns", "/a200_0553/manipulators/io_and_status_controller"
-        ).value.rstrip("/")
+        io_status_ns = self.declare_parameter("io_status_ns", "io_and_status_controller").value.rstrip("/")
         # controller_mode_manager: after a successful prepare/recover the trajectory mode is activated as well.  A
         # power_off stops the ExternalControl program ─▶ the driver reports its command interfaces as unavailable ─▶
         # ros2_control MUST deactivate every controller that claims them.  On the way back up ros2_control does NOT
         # activate it again by itself: without this step the arm stays powered and connected, but every MoveIt
         # execution fails -- without the error message pointing at the inactive controller.
-        mode_manager_ns = self.declare_parameter(
-            "mode_manager_ns", "/a200_0553/manipulators/ur_controller_mode_manager"
-        ).value.rstrip("/")
+        mode_manager_ns = self.declare_parameter("mode_manager_ns", "ur_controller_mode_manager").value.rstrip("/")
         self.trajectory_mode = self.declare_parameter("trajectory_mode", "trajectory").value
         self.ensure_trajectory_mode = bool(self.declare_parameter("ensure_trajectory_mode", True).value)
 

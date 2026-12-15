@@ -10,7 +10,7 @@ one, around AMCL's pose, coarse then fine.  A pose is published as ``initialpose
 and beats AMCL's by ``MIN_GAIN`` -- a doubtful match is not a correction.
 
 The core is ROS-free (numpy); :func:`main` is the ROS part, run by ``husky/setup/tools/nav.sh`` as
-``python3 -m husky_navigation.relocalize``.
+``python3 -m husky_navigation.relocalize --ros-args -r __ns:=/<robot namespace>``.
 """
 
 from __future__ import annotations
@@ -107,17 +107,24 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs a ru
     from rclpy.time import Time
     from sensor_msgs.msg import LaserScan
 
-    from husky_navigation.wiring import BASE_FRAME, NAMESPACE, scan_topic
+    from husky_navigation.wiring import BASE_FRAME, TF_REMAPS, scan_topic
 
-    rclpy.init(args=["--ros-args", "-r", f"/tf:=/{NAMESPACE}/tf", "-r", f"/tf_static:=/{NAMESPACE}/tf_static"])
+    remaps = [arg for source, target in TF_REMAPS for arg in ("-r", f"{source}:={target}")]
+    rclpy.init(args=[*(sys.argv if argv is None else ["relocalize", *argv]), "--ros-args", *remaps])
     node = rclpy.create_node("relocalize")
+    # Its names are the namespace's, as every husky node's; a run without one would wait 15 s on topics nobody serves.
+    if node.get_namespace() == "/":
+        print("[relocalize] no namespace: run with --ros-args -r __ns:=/<robot namespace>", file=sys.stderr)
+        node.destroy_node()
+        rclpy.shutdown()
+        return 2
     buf = tf2_ros.Buffer()
     tf2_ros.TransformListener(buf, node)
     got: dict = {}
     latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
-    node.create_subscription(OccupancyGrid, f"/{NAMESPACE}/map", lambda m: got.setdefault("map", m), latched)
+    node.create_subscription(OccupancyGrid, "map", lambda m: got.setdefault("map", m), latched)
     node.create_subscription(LaserScan, scan_topic(), lambda m: got.__setitem__("scan", m), qos_profile_sensor_data)
-    publisher = node.create_publisher(PoseWithCovarianceStamped, f"/{NAMESPACE}/initialpose", 1)
+    publisher = node.create_publisher(PoseWithCovarianceStamped, "initialpose", 1)
 
     deadline = node.get_clock().now().nanoseconds + 15e9
     start = None

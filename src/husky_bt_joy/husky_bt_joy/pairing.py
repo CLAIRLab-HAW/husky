@@ -24,7 +24,7 @@ user, which the installer's D-Bus policy lets talk to ``org.bluez``.
 
 Invocation (robot.yaml's platform.extras.launch starts it through this package's ``bt_joy.launch.py``)::
 
-    ros2 run husky_bt_joy bt_joy_pairing --ros-args -r __ns:=/a200_0553 -p window_s:=60
+    ros2 run husky_bt_joy bt_joy_pairing --ros-args -r __ns:=/<robot namespace> -p window_s:=60
 """
 
 from __future__ import annotations

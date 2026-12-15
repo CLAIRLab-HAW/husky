@@ -13,7 +13,7 @@ Example modes (defaults, overridable by parameter):
   forward_velocity  ─▶ forward_velocity_controller         (direct velocity streams)
   passthrough       ─▶ passthrough_trajectory_controller   (trajectory streaming)
 
-Services (in the node namespace, e.g. /a200_0553/manipulators/ur_controller_mode_manager):
+Services (in the node namespace, <robot namespace>/manipulators/ur_controller_mode_manager):
   ~/mode/<name>   (std_srvs/Trigger)  ─▶ switch into this mode
   ~/release       (std_srvs/Trigger)  ─▶ deactivate all command controllers (arm free)
   ~/active        (std_srvs/Trigger)  ─▶ report the currently active command controller(s)

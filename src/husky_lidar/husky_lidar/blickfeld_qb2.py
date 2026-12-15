@@ -21,11 +21,16 @@ PACKAGE = "blickfeld_qb2_ros2_driver"
 PLUGIN = "blickfeld::ros_interop::Qb2Driver"
 
 
-def parameters(model: LidarModel) -> dict:
-    """The driver's parameters for ``model``: the template's, plus the frame and topic the wiring names."""
+def parameters(model: LidarModel, namespace: str) -> dict:
+    """The driver's parameters for ``model``: the template's, plus the frame and topic the wiring names, the topic
+    spelled absolute under ``namespace``, the robot's."""
     if model.driver != "blickfeld_qb2":
         raise ValueError(f"{model.name} is driven by {model.driver}, not by {PACKAGE}")
     template = yaml.safe_load(TEMPLATE_PATH.read_text(encoding="utf-8"))
     if not template.get("fqdn"):
         raise ValueError(f"{TEMPLATE_PATH.name} names no fqdn -- the driver would wait for a device it cannot reach")
-    return {**template, "frame_id": wiring.LIDAR_FRAME, "point_cloud_topic": wiring.points_topic()}
+    return {
+        **template,
+        "frame_id": wiring.LIDAR_FRAME,
+        "point_cloud_topic": wiring.in_namespace(namespace, wiring.points_topic()),
+    }

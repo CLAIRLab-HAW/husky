@@ -118,7 +118,10 @@ def main(argv=None) -> int:
     class OctomapFeed(Node):
         def __init__(self) -> None:
             super().__init__("octomap_feed")
-            ns = self.declare_parameter("camera_ns", "/a200_0553/sensors/camera_0").value
+            # Absolute and required: the node runs outside the robot's namespace (octomap_feed.launch.py says why).
+            ns = self.declare_parameter("camera_ns", "").value
+            if not ns.startswith("/"):
+                raise ValueError("camera_ns is required: the wrist camera's absolute namespace")
             # Driver-registered aligned depth (robot.yaml align_depth.enable): in the realsense2_camera driver this is
             # '.../image', NOT '.../image_raw' (contract profile camera.depth).
             self.depth_topic = self.declare_parameter("depth_topic", f"{ns}/aligned_depth_to_color/image").value

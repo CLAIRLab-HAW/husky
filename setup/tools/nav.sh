@@ -18,6 +18,7 @@
 set -euo pipefail
 
 UNIT=clearpath-custom-navigation
+NS="${CLEARPATH_NS:-a200_0553}"
 MAPS="${HOME}/maps"
 MAP="${NAV_MAP_NAME:-labor}"
 # How long Nav2 may take to offer navigate_to_pose [s]: slam_toolbox and the lifecycle bring-up took ~10 s in the
@@ -36,10 +37,11 @@ active() { systemctl is-active -q "${UNIT}@$1.service"; }
 
 # Where the running localization has the robot: "x y yaw" in the map frame, or nothing.
 pose_in_map() {
-    python3 - <<'PY'
-import math, rclpy, tf2_ros
+    python3 - "$NS" <<'PY'
+import math, sys, rclpy, tf2_ros
 from rclpy.time import Time
-rclpy.init(args=["--ros-args", "-r", "/tf:=/a200_0553/tf", "-r", "/tf_static:=/a200_0553/tf_static"])
+ns = sys.argv[1]
+rclpy.init(args=["--ros-args", "-r", f"/tf:=/{ns}/tf", "-r", f"/tf_static:=/{ns}/tf_static"])
 node = rclpy.create_node("nav_pose")
 buf = tf2_ros.Buffer()
 tf2_ros.TransformListener(buf, node)
@@ -90,7 +92,7 @@ publish_initialpose() {
     local x="$1" y="$2" yaw="$3" qz qw
     read -r qz qw < <(awk -v a="$yaw" 'BEGIN { print sin(a / 2), cos(a / 2) }')
     # 0.25 m and 0.25 rad of doubt: a hand-over, not a guess -- AMCL's particles start around it.
-    ros2 topic pub --once /a200_0553/initialpose geometry_msgs/msg/PoseWithCovarianceStamped \
+    ros2 topic pub --once "/${NS}/initialpose" geometry_msgs/msg/PoseWithCovarianceStamped \
         "{header: {frame_id: map},
           pose: {pose: {position: {x: ${x}, y: ${y}}, orientation: {z: ${qz}, w: ${qw}}},
         covariance: [0.0625, 0, 0, 0, 0, 0, 0, 0.0625, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -154,7 +156,7 @@ start_amcl() {
         read -r x y yaw <<<"$pose"
         publish_initialpose "$x" "$y" "$yaw"
         echo "[nav] AMCL starts at the pose SLAM handed over."
-    elif ! python3 -m husky_navigation.relocalize; then
+    elif ! python3 -m husky_navigation.relocalize --ros-args -r "__ns:=/${NS}"; then
         # No SLAM to hand over (a stack restart stops it): the pose comes from the scan, or from a person.
         echo "[nav] no clear match -- set the pose in Echo (2D Pose Estimate)."
     fi
@@ -176,7 +178,7 @@ save_map() {
         done
         echo "[nav] the previous ${name} is kept as ${MAPS}/${name}.${stamp}.*"
     fi
-    ros2 run nav2_map_server map_saver_cli -f "${MAPS}/${name}" --ros-args -r map:=/a200_0553/map
+    ros2 run nav2_map_server map_saver_cli -f "${MAPS}/${name}" --ros-args -r "map:=/${NS}/map"
     # The yaml names its image relatively, so AMCL finds it beside the yaml wherever ~/maps is.
     sed -i "s|^image: .*|image: ${name}.pgm|" "${MAPS}/${name}.yaml"
     service="$(slam_service serialize_map)"
@@ -203,7 +205,7 @@ case "${1:-status}" in
         ;;
     relocalize)
         source_ros
-        python3 -m husky_navigation.relocalize
+        python3 -m husky_navigation.relocalize --ros-args -r "__ns:=/${NS}"
         ;;
     status)
         for loc in slam amcl; do

@@ -21,7 +21,8 @@ Cockpit panel match on; the node name `manipulator_diagnostics` is their prefix.
 
 ```bash
 cd ~/husky && colcon build --packages-select husky_manipulator_diagnostics
-python3 -m husky_manipulator_diagnostics.node --ros-args -p manipulator_ns:=/a200_0553/manipulators
+python3 -m husky_manipulator_diagnostics.node --ros-args \
+    -p manipulator_ns:=/a200_0553/manipulators -p diagnostics_topic:=/a200_0553/diagnostics
 ```
 
 On the robot `clearpath-custom-manipulator-diagnostics.service` starts it (husky/setup's installer, optional step),

@@ -2,22 +2,23 @@
 robot.yaml's platform.extras.launch, on the robot."""
 
 from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
-
-from husky_navigation import wiring
 
 
 def generate_launch_description():
     return LaunchDescription(
         [
+            DeclareLaunchArgument("namespace", description="the robot's namespace, robot.yaml's system.ros2.namespace"),
             Node(
                 package="husky_navigation",
                 executable="arm_drive_lock",
                 name="arm_drive_lock",
-                namespace=wiring.NAMESPACE,
+                namespace=LaunchConfiguration("namespace"),
                 respawn=True,
                 respawn_delay=2.0,
                 output="screen",
-            )
+            ),
         ]
     )

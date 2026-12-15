@@ -130,7 +130,7 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - needs a r
     from rclpy.qos import DurabilityPolicy, QoSProfile
     from std_msgs.msg import String
 
-    from husky_navigation.wiring import NAMESPACE, frontiers_topic
+    from husky_navigation.wiring import frontiers_topic
 
     rclpy.init(args=argv)
     node = rclpy.create_node("frontiers")
@@ -150,7 +150,7 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - needs a r
             publisher.publish(String(data=last["text"]))
 
     latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
-    node.create_subscription(OccupancyGrid, f"/{NAMESPACE}/map", on_map, latched)
+    node.create_subscription(OccupancyGrid, "map", on_map, latched)
     node.create_timer(REPUBLISH_S, again)
     try:
         rclpy.spin(node)

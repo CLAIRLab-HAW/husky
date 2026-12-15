@@ -11,7 +11,7 @@ entirely:
 * ``clearpath_generator_common`` only generates analyzers for platform (power,
   e-stop, drive) and sensors -- arm and gripper do not appear in the generator.
 * The ``controller_manager`` of the arm publishes its diagnostics into the
-  *manipulators* namespace (``/a200_0553/manipulators/diagnostics``), so NOT
+  *manipulators* namespace (``<ns>/manipulators/diagnostics``), so NOT
   onto the topic the aggregator subscribes to.
 * The ``ur_robot_driver`` does not publish mode/safety/external control as
   ``diagnostic_msgs`` at all, but as its own ``ur_dashboard_msgs``.
@@ -42,7 +42,10 @@ Delivered statuses (prefix = node name, as the analyzer expects it)
 
 Invocation (service clearpath-custom-manipulator-diagnostics, see the installer)::
 
-    python3 -m husky_manipulator_diagnostics.node --ros-args -p manipulator_ns:=/a200_0553/manipulators
+    python3 -m husky_manipulator_diagnostics.node --ros-args \
+        -p manipulator_ns:=/<ns>/manipulators -p diagnostics_topic:=/<ns>/diagnostics
+
+Both are required and absolute: the node keeps its name outside the robot's namespace, where the analyzer finds it.
 """
 
 import math
@@ -129,8 +132,10 @@ class ManipulatorDiagnostics(Node):
     def __init__(self) -> None:
         super().__init__("manipulator_diagnostics")
 
-        ns = self.declare_parameter("manipulator_ns", "/a200_0553/manipulators").value.rstrip("/")
-        self.diagnostics_topic = self.declare_parameter("diagnostics_topic", "/a200_0553/diagnostics").value
+        ns = self.declare_parameter("manipulator_ns", "").value.rstrip("/")
+        self.diagnostics_topic = self.declare_parameter("diagnostics_topic", "").value
+        if not ns.startswith("/") or not self.diagnostics_topic.startswith("/"):
+            raise ValueError("manipulator_ns and diagnostics_topic are required, absolute, under the robot's namespace")
         self.rate_hz = float(self.declare_parameter("rate_hz", 1.0).value)
         self.arm_prefix = self.declare_parameter("arm_prefix", "arm_0_").value
         self.robot_ip = self.declare_parameter("robot_ip", "192.168.131.40").value

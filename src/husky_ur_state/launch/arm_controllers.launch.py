@@ -39,13 +39,13 @@ removed together with ros2-control). With the CLI the wait loop ran its 60 x 2 s
 """
 
 from launch import LaunchDescription
-from launch.actions import ExecuteProcess
-from launch.substitutions import PathJoinSubstitution
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, OpaqueFunction
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 
-NS = "/a200_0553/manipulators"
-CONTROLLER_MANAGER = NS + "/controller_manager"
+#: Clearpath's namespace for the arms, under the robot's.
+MANIPULATORS = "manipulators"
 
 # Broadcasters loaded active (they do not collide with the jtc).
 BROADCASTERS = ["force_torque_sensor_broadcaster", "tcp_pose_broadcaster", "speed_scaling_state_broadcaster"]
@@ -111,7 +111,8 @@ exit $rc
 """
 
 
-def generate_launch_description():
+def _setup(context, *args, **kwargs):
+    manipulators = f"/{LaunchConfiguration('namespace').perform(context).strip('/')}/{MANIPULATORS}"
     extra_params = PathJoinSubstitution([FindPackageShare("husky_ur_state"), "config", "extra_controllers.yaml"])
 
     load_controllers = ExecuteProcess(
@@ -119,7 +120,7 @@ def generate_launch_description():
             "bash",
             "-c",
             (
-                _LOAD_SCRIPT.replace("__CM__", CONTROLLER_MANAGER)
+                _LOAD_SCRIPT.replace("__CM__", f"{manipulators}/controller_manager")
                 .replace("__ACTIVE__", " ".join(BROADCASTERS))
                 .replace("__INACTIVE__", " ".join(COMMAND_CONTROLLERS))
             ),
@@ -134,8 +135,17 @@ def generate_launch_description():
         package="husky_ur_state",
         executable="controller_mode_manager",
         name="ur_controller_mode_manager",
-        namespace=NS,
+        namespace=manipulators,
         output="screen",
     )
 
-    return LaunchDescription([mode_manager, load_controllers])
+    return [mode_manager, load_controllers]
+
+
+def generate_launch_description():
+    return LaunchDescription(
+        [
+            DeclareLaunchArgument("namespace", description="the robot's namespace, robot.yaml's system.ros2.namespace"),
+            OpaqueFunction(function=_setup),
+        ]
+    )

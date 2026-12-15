@@ -70,10 +70,13 @@ names Foxy and Humble, not Jazzy, so that build is the first test of it (R88).
 ## Usage
 
 ```bash
-ros2 launch husky_lidar lidar.launch.py pcap:=/data/recordings/rs16_labor.pcap   # container
-ros2 launch husky_lidar lidar.launch.py model:=rs16                                # robot, by hand
-ros2 launch husky_lidar lidar.launch.py model:=qb2                                 # the Qb2 instead
+ros2 launch husky_lidar lidar.launch.py namespace:=a200_0553 pcap:=/data/recordings/rs16_labor.pcap  # container
+ros2 launch husky_lidar lidar.launch.py namespace:=a200_0553 model:=rs16                               # robot
+ros2 launch husky_lidar lidar.launch.py namespace:=a200_0553 model:=qb2                                # the Qb2
 ```
+
+`namespace` is required by every launch here: robot.yaml's `system.ros2.namespace`, which no package of this repo
+states itself.
 
 To put the Qb2 in the RS16's place: `lidar_model: qb2` in `robot.yaml` and in the extras file's `lidar_model` default
 (one test fails until both say it), the mount pose `lidar3d_0_mount` measured again for it, the installer rerun, then

@@ -5,7 +5,7 @@
 # Sources ~/husky as well: robot.yaml lists it under system.ros2.workspaces.
 source /etc/clearpath/setup.bash
 localization="${1:?usage: navigation.sh slam|amcl}"
-args=("localization:=${localization}")
+args=("namespace:=@ROBOT_NS@" "localization:=${localization}")
 if [ "$localization" = amcl ]; then
     map="${HOME}/maps/@NAV_MAP@"
     [ -f "$map" ] || map="@NAV_MAP@"

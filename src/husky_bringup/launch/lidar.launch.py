@@ -1,9 +1,9 @@
 """The a200-0553's lidar and its scan, as robot.yaml starts them.
 
-robot.yaml's ``platform.extras.launch`` names this file with ``lidar_model``; Clearpath's clearpath-platform-extras
-service runs it.  It includes husky_navigation's ``scan.launch.py``, which includes husky_lidar's sensor path --
-READ-ONLY all of it: nothing commands the base or the arm.  ``lidar_model`` has no default here, so robot.yaml has to
-name the model and is the only place that does.
+robot.yaml's ``platform.extras.launch`` names this file with ``lidar_model`` and ``namespace``; Clearpath's
+clearpath-platform-extras service runs it.  It includes husky_navigation's ``scan.launch.py``, which includes
+husky_lidar's sensor path -- READ-ONLY all of it: nothing commands the base or the arm.  ``lidar_model`` has no default
+here, so robot.yaml has to name the model and is the only place that does.
 """
 
 from launch import LaunchDescription
@@ -17,6 +17,7 @@ from husky_navigation import SCAN_LAUNCH_PATH
 def generate_launch_description():
     return LaunchDescription(
         [
+            DeclareLaunchArgument("namespace", description="the robot's namespace, robot.yaml's system.ros2.namespace"),
             DeclareLaunchArgument("lidar_model", description="the lidar model (husky_lidar.models), robot.yaml's"),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(str(SCAN_LAUNCH_PATH)),

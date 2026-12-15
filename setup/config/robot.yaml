@@ -42,7 +42,8 @@ platform:
     # driver and self filter (husky_lidar) and the scan on them (husky_navigation), read-only, the Bluetooth
     # joystick pairing and the octomap feed.  A list in clearpath_config 2.9.x (Clearpath's docs still say one
     # file).  It names a PACKAGE and a path in its share, not an absolute path: clearpath_generator_robot 2.9.3 builds
-    # Package(launch.package) unconditionally and dies on 'pkg_' + None.
+    # Package(launch.package) unconditionally and dies on 'pkg_' + None.  Each takes the robot's namespace as an
+    # argument: the generator passes an extras launch none, and a test holds it equal to system.ros2.namespace.
     # lidar_model names the robot's ONE lidar in the slot lidar3d_0: rs16, or qb2 (the lab's Blickfeld Qb2) in its
     # place (husky_lidar.models).  The container's sim plants read it here; the extras file's
     # lidar_model default has to say the same, which its tests hold, since the generator passes it no arguments.  A
@@ -51,16 +52,20 @@ platform:
       - package: husky_bringup
         path: launch/lidar.launch.py
         args:
+          namespace: a200_0553
           lidar_model: rs16
       # The Bluetooth joystick pairing (husky_bt_joy): the BlueZ agent and bt_joy/open_pairing, started only where
-      # the installer wrote its D-Bus policy.  namespace is system.ros2.namespace's; the generator gives an extras
-      # launch none, and a test holds the two equal.
+      # the installer wrote its D-Bus policy.
       # The UM7's gyro bias, learned while the wheels stand still and taken off before the EKF (husky_navigation).
       - package: husky_navigation
         path: launch/gyro_bias.launch.py
+        args:
+          namespace: a200_0553
       # The arm's drive-pose lock for twist_mux and the plan server (husky_navigation).
       - package: husky_navigation
         path: launch/arm_drive_lock.launch.py
+        args:
+          namespace: a200_0553
       - package: husky_bt_joy
         path: launch/bt_joy.launch.py
         args:
@@ -69,6 +74,8 @@ platform:
       # occupancy map.  Remove the entry to run without the dense obstacle layer.
       - package: husky_octomap_feed
         path: launch/octomap_feed.launch.py
+        args:
+          namespace: a200_0553
     ros_parameters:
       joy_node:
         # The Xbox 360 wireless receiver's pad under its own udev name (installer, managed udev block): js0 goes to

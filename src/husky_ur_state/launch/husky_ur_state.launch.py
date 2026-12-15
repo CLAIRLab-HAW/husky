@@ -29,7 +29,9 @@ from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 
-NS = "/a200_0553/manipulators"
+#: Clearpath's namespace for the arms, under the robot's: every node here runs in it, so the helper's relative clients
+#: (dashboard_client/*, io_and_status_controller/*) resolve.
+MANIPULATORS = "manipulators"
 ROBOT_IP = "192.168.131.40"
 
 
@@ -42,13 +44,16 @@ def generate_launch_description():
     auto_recover = LaunchConfiguration("auto_recover")
     auto_recover_period = LaunchConfiguration("auto_recover_period")
     auto_recover_settle = LaunchConfiguration("auto_recover_settle")
+    manipulators = [LaunchConfiguration("namespace"), f"/{MANIPULATORS}"]
 
     return LaunchDescription(
         [
+            DeclareLaunchArgument("namespace", description="the robot's namespace, robot.yaml's system.ros2.namespace"),
             DeclareLaunchArgument(
                 "dashboard_ns",
-                default_value=f"{NS}/dashboard_client",
-                description="Namespace of the ur_robot_driver dashboard client (for get_safety_mode in the adapter).",
+                default_value="dashboard_client",
+                description="Namespace of the ur_robot_driver dashboard client, relative to the manipulators' (for "
+                "get_safety_mode in the adapter).",
             ),
             DeclareLaunchArgument(
                 "headless_mode",
@@ -107,12 +112,12 @@ def generate_launch_description():
                 condition=IfCondition(load_arm_controllers),
             ),
             # Dashboard client from ur_robot_driver. Node name 'dashboard_client' in the manipulators namespace ─▶
-            # the services land under /a200_0553/manipulators/dashboard_client/* (= the default dashboard_ns).
+            # the services land under <namespace>/manipulators/dashboard_client/* (= the default dashboard_ns).
             Node(
                 package="ur_robot_driver",
                 executable="dashboard_client",
                 name="dashboard_client",
-                namespace=NS,
+                namespace=manipulators,
                 output="screen",
                 emulate_tty=True,
                 condition=IfCondition(start_dashboard_client),
@@ -141,7 +146,7 @@ def generate_launch_description():
                 package="ur_robot_driver",
                 executable="robot_state_helper",
                 name="ur_robot_state_helper",
-                namespace=NS,
+                namespace=manipulators,
                 output="screen",
                 emulate_tty=True,
                 respawn=True,
@@ -153,14 +158,14 @@ def generate_launch_description():
                 package="husky_ur_state",
                 executable="state_manager",
                 name="ur_state_manager",
-                namespace=NS,
+                namespace=manipulators,
                 output="screen",
                 # ParameterValue with an explicit value_type: a LaunchConfiguration yields a STRING, and
                 # `bool("false")` is True in Python -- passing it raw would leave the switch just as dead as not
                 # passing it at all, only harder to see.
                 parameters=[
                     {
-                        "set_mode_action": f"{NS}/ur_robot_state_helper/set_mode",
+                        "set_mode_action": "ur_robot_state_helper/set_mode",
                         "dashboard_ns": dashboard_ns,
                         "auto_recover": ParameterValue(auto_recover, value_type=bool),
                         "auto_recover_period": ParameterValue(auto_recover_period, value_type=float),

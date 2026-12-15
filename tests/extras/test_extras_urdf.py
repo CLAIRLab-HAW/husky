@@ -204,19 +204,15 @@ def test_robot_yaml_starts_launch_files_this_repository_ships():
         assert (REPO / "src" / launch["package"] / launch["path"]).is_file(), launch
 
 
-def test_robot_yaml_hands_its_own_namespace_to_the_bringup():
-    """The generator passes an extras launch no namespace; robot.yaml states it as an argument, which has to be the
-    one the rest of the robot runs under, or bt_joy/open_pairing appears where Echo does not look."""
+def test_robot_yaml_hands_its_own_namespace_to_every_extras_launch():
+    """The generator passes an extras launch no namespace, and no husky package states one: robot.yaml hands every
+    launch the one the rest of the robot runs under, or its nodes appear where nobody looks."""
     import yaml
 
     robot_yaml = yaml.safe_load(ROBOT_YAML.read_text(encoding="utf-8"))
-    stated = [
-        launch["args"]["namespace"]
-        for launch in robot_yaml["platform"]["extras"]["launch"]
-        if "namespace" in (launch.get("args") or {})
-    ]
-    assert stated, "no extras launch takes the namespace -- bt_joy.launch.py needs it"
-    assert set(stated) == {robot_yaml["system"]["ros2"]["namespace"]}
+    namespace = robot_yaml["system"]["ros2"]["namespace"]
+    for launch in robot_yaml["platform"]["extras"]["launch"]:
+        assert (launch.get("args") or {}).get("namespace") == namespace, launch
 
 
 @pytest.mark.skipif(not GRIPPER_MODELS.is_dir(), reason="robot/contract is not checked out beside husky/")

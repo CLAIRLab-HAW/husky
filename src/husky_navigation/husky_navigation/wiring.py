@@ -1,22 +1,23 @@
 """Topic and frame names of the navigation layer -- the single source.
 
 ROS-free.  The launch files in ../../launch/ import from here; a test holds them to not stating the values a second
-time.  The lidar's own names -- its points, its frame, the namespace -- are ``husky_lidar.wiring``'s and are only
-re-exported here, so that a launch file needs one import.
+time.  The lidar's own names -- its points, its frame, the tf remaps -- are ``husky_lidar.wiring``'s and are only
+re-exported here, so that a launch file needs one import.  Like those, every topic here is relative to the robot's
+namespace (see ``husky_lidar.wiring``).
 """
 
 from __future__ import annotations
 
-from husky_lidar.wiring import LIDAR_FRAME, NAMESPACE, TF_REMAPS, filtered_points_topic, points_topic
+from husky_lidar.wiring import LIDAR_FRAME, TF_REMAPS, filtered_points_topic, in_namespace, points_topic
 
 __all__ = [
     "BASE_FRAME",
     "LIDAR_FRAME",
-    "NAMESPACE",
     "TF_REMAPS",
     "arm_drive_lock_topic",
     "cmd_vel_topic",
     "frontiers_topic",
+    "in_namespace",
     "imu_topic",
     "joint_states_topic",
     "unbiased_imu_topic",
@@ -37,27 +38,27 @@ def scan_topic() -> str:
     AMCL and slam_toolbox read LaserScan EXCLUSIVELY -- neither of them can process a PointCloud2.  This node is
     therefore not a convenience but a precondition.
     """
-    return f"/{NAMESPACE}/sensors/lidar3d_0/scan"
+    return "sensors/lidar3d_0/scan"
 
 
 def imu_topic() -> str:
     """The UM7 driver's output (sensor_msgs/Imu, frame imu_0_link, mounted on its side: robot.yaml)."""
-    return f"/{NAMESPACE}/sensors/imu_0/data"
+    return "sensors/imu_0/data"
 
 
 def unbiased_imu_topic() -> str:
     """The UM7's message with the gyro bias learned at rest taken off (husky_navigation.gyro_bias) -- the EKF's imu0."""
-    return f"/{NAMESPACE}/sensors/imu_0/data_unbiased"
+    return "sensors/imu_0/data_unbiased"
 
 
 def wheel_odom_topic() -> str:
     """The wheels' odometry from the platform's velocity controller -- exactly 0.0 while the base stands."""
-    return f"/{NAMESPACE}/platform/odom"
+    return "platform/odom"
 
 
 def joint_states_topic() -> str:
     """The platform's joint states -- the arm's joints relayed onto them (gripper_control's joint_state_relay)."""
-    return f"/{NAMESPACE}/platform/joint_states"
+    return "platform/joint_states"
 
 
 def arm_drive_lock_topic() -> str:
@@ -65,12 +66,12 @@ def arm_drive_lock_topic() -> str:
 
     twist_mux's lock ``arm_out`` reads it (robot.yaml), and so does the plan server, which names it the same.
     """
-    return f"/{NAMESPACE}/platform/arm_drive_lock"
+    return "platform/arm_drive_lock"
 
 
 def frontiers_topic() -> str:
     """The SLAM map's frontiers as JSON (std_msgs/String, husky_navigation.frontiers), what clair.explore drives to."""
-    return f"/{NAMESPACE}/navigation/frontiers"
+    return "navigation/frontiers"
 
 
 def cmd_vel_topic() -> str:
@@ -79,7 +80,7 @@ def cmd_vel_topic() -> str:
     This is the twist_mux input ``external`` (priority 1, the lowest) -- joystick, RC and interactive marker therefore
     override Nav2 at any time.  The type is geometry_msgs/TwistStamped, not Twist.
     """
-    return f"/{NAMESPACE}/cmd_vel"
+    return "cmd_vel"
 
 
 def pointcloud_to_laserscan_params() -> dict:

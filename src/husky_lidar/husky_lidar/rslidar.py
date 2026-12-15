@@ -14,7 +14,7 @@ from pathlib import Path
 
 import yaml
 
-from husky_lidar import share
+from husky_lidar import share, wiring
 from husky_lidar.models import LidarModel
 
 #: Values of common.msg_source.  The order of the log lines in the binary is
@@ -32,9 +32,10 @@ PCAP_RATE = 1
 TEMPLATE_PATH = share() / "config" / "rslidar.yaml"
 
 
-def render(template: dict, model: LidarModel, *, pcap_path: str | None = None) -> dict:
-    """Sets the device type and the packet source in a loaded template.
+def render(template: dict, model: LidarModel, *, namespace: str, pcap_path: str | None = None) -> dict:
+    """Sets the device type, the packet source and the points topic in a loaded template.
 
+    The topic is spelled absolute under ``namespace``, the robot's: the driver publishes it as it stands.
     ``pcap_path=None`` ─▶ the device.  Otherwise ─▶ the recording.  The template is modified and returned (the caller
     hands over a freshly loaded dict anyway).
     """
@@ -52,6 +53,8 @@ def render(template: dict, model: LidarModel, *, pcap_path: str | None = None) -
 
     driver = template["lidar"][0].setdefault("driver", {})
     driver["lidar_type"] = model.device_type
+    ros = template["lidar"][0].setdefault("ros", {})
+    ros["ros_send_point_cloud_topic"] = wiring.in_namespace(namespace, wiring.points_topic())
 
     if pcap_path is None:
         template["common"]["msg_source"] = MSG_SOURCE_ONLINE
@@ -66,10 +69,10 @@ def render(template: dict, model: LidarModel, *, pcap_path: str | None = None) -
     return template
 
 
-def write_resolved(out_path: str | Path, model: LidarModel, *, pcap_path: str | None = None) -> Path:
+def write_resolved(out_path: str | Path, model: LidarModel, *, namespace: str, pcap_path: str | None = None) -> Path:
     """Renders the template for ``model`` and writes it -- the path goes to ``config_path``."""
     template = yaml.safe_load(TEMPLATE_PATH.read_text(encoding="utf-8"))
-    resolved = render(template, model, pcap_path=pcap_path)
+    resolved = render(template, model, namespace=namespace, pcap_path=pcap_path)
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(yaml.safe_dump(resolved, sort_keys=False), encoding="utf-8")

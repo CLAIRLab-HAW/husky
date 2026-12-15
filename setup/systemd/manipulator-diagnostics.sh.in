@@ -8,4 +8,5 @@
 source /etc/clearpath/setup.bash
 exec python3 -m husky_manipulator_diagnostics.node --ros-args \
     -p manipulator_ns:=@MANIP_NS@ \
+    -p diagnostics_topic:=/@ROBOT_NS@/diagnostics \
     -p robot_ip:=@ARM_ROBOT_IP@

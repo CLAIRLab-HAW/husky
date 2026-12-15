@@ -35,4 +35,4 @@ lidar:
       ts_first_point: false
     ros:
       ros_frame_id: lidar3d_0_laser
-      ros_send_point_cloud_topic: /a200_0553/sensors/lidar3d_0/points
+      # ros_send_point_cloud_topic is render()'s: husky_lidar.wiring's points topic under the robot's namespace.

@@ -1,367 +1,368 @@
 # Nav2 parameters of the a200-0553.
 #
-# EVERYTHING sits under the namespace a200_0553 -- parameters outside it do
-# not take effect, the nodes start with their defaults, and nobody says so.
+# navigation.launch.py puts this file under the robot's namespace (Nav2's RewrittenYaml, root_key) and spells the
+# namespace in for <robot_namespace> (ReplaceString): parameters outside the namespace do not take effect, the nodes
+# start with their defaults, and nobody says so.  The costmaps' topics stay absolute: Jazzy's costmap resolves a relative one in its own
+# sub-namespace (local_costmap/...), not the robot's.
 #
 # For numbers that come from the hardware, /clearpath/platform/config/
 # control.yaml is the source: max_velocity 1.0 (linear as well as angular),
 # max_acceleration 1.0.  Nav2 deliberately stays below that -- a robot that
 # commands faster than the wheel controller allows plans trajectories that
 # get silently trimmed.
-a200_0553:
-  bt_navigator:
-    ros__parameters:
-      global_frame: map
-      robot_base_frame: base_link
-      odom_topic: platform/odom/filtered
-      bt_loop_duration: 10
-      # MILLISECONDS, not seconds -- 20 is the Nav2 default and too tight
-      # here.  It is the deadline within which an action server has to
-      # acknowledge the arrival of a goal; if it elapses, the tree aborts
-      # although there is nothing wrong with the drive.
-      #
-      # Observed in the mock on 2026-08-22, and the timestamps say it all:
-      #   ...038.494  Received a goal, begin computing control effort.
-      #   ...052.863  WARN  Timed out while waiting for action server to
-      #                     acknowledge goal request for follow_path
-      #   ...052.865  ERROR Goal failed
-      #   ...053.145  INFO  Reached the goal!      <- 0,28 s LATER
-      # So the Husky stood at the goal after the tree had given up on it.
-      # The result reports ABORTED at a final deviation of 0,226 m -- inside
-      # the 0,25 tolerance.  Whoever reads only the status looks for the
-      # fault in the controller.
-      #
-      # It is a race and occurs sporadically: a good three dozen nodes run in
-      # the container, and under load the acknowledgement takes longer than
-      # 20 ms.  200 ms is still far below any deadline a human would notice,
-      # and gives the server room.
-      default_server_timeout: 200
+bt_navigator:
+  ros__parameters:
+    global_frame: map
+    robot_base_frame: base_link
+    odom_topic: platform/odom/filtered
+    bt_loop_duration: 10
+    # MILLISECONDS, not seconds -- 20 is the Nav2 default and too tight
+    # here.  It is the deadline within which an action server has to
+    # acknowledge the arrival of a goal; if it elapses, the tree aborts
+    # although there is nothing wrong with the drive.
+    #
+    # Observed in the mock on 2026-08-22, and the timestamps say it all:
+    #   ...038.494  Received a goal, begin computing control effort.
+    #   ...052.863  WARN  Timed out while waiting for action server to
+    #                     acknowledge goal request for follow_path
+    #   ...052.865  ERROR Goal failed
+    #   ...053.145  INFO  Reached the goal!      <- 0,28 s LATER
+    # So the Husky stood at the goal after the tree had given up on it.
+    # The result reports ABORTED at a final deviation of 0,226 m -- inside
+    # the 0,25 tolerance.  Whoever reads only the status looks for the
+    # fault in the controller.
+    #
+    # It is a race and occurs sporadically: a good three dozen nodes run in
+    # the container, and under load the acknowledgement takes longer than
+    # 20 ms.  200 ms is still far below any deadline a human would notice,
+    # and gives the server room.
+    default_server_timeout: 200
 
-  controller_server:
-    ros__parameters:
-      controller_frequency: 20.0
-      # Applies PER NODE, exactly like enable_stamped_cmd_vel -- and exactly
-      # as there, it was forgotten here while it stood correctly in the
-      # bt_navigator.  The Nav2 default is "odom"; inside the namespace that
-      # resolves to /a200_0553/odom, and NOBODY publishes on it.
+controller_server:
+  ros__parameters:
+    controller_frequency: 20.0
+    # Applies PER NODE, exactly like enable_stamped_cmd_vel -- and exactly
+    # as there, it was forgotten here while it stood correctly in the
+    # bt_navigator.  The Nav2 default is "odom"; inside the namespace that
+    # resolves to <robot_namespace>/odom, and NOBODY publishes on it.
+    #
+    # This runs into the void without a single error message: the
+    # controller_server never gets its actual velocity, `speed` stays
+    # constantly 0, and every controller built on it controls blind.
+    # Measured on 2026-08-22, and the picture was unambiguous: the
+    # RotationShimController accelerated from zero anew in EVERY cycle and
+    # never got past a single step -- 0,05 rad/s was commanded instead of
+    # the configured 0,8 (max_angular_accel 1,0 x 0,05 s cycle time =
+    # 0,05).  So the Husky turned at 2,9 degrees/s; a 180 degree turn would
+    # have taken 63 s.  After 10 s the progress checker struck, aborted,
+    # the tree replanned -- and the merry-go-round started over.
+    #
+    # It was noticed through an observation on the screen ("it turns, but
+    # very slowly"), not through an error message.  That is why
+    # `test_the_controller_actually_receives_odometry` has since checked
+    # that somebody really does PUBLISH on the configured topic -- in ROS 2
+    # the mere existence of a topic proves nothing at all, a subscriber
+    # alone makes it appear in `topic list`.
+    #
+    # platform/odom/filtered is the EKF source.  That one and not the raw
+    # platform/odom, because the EKF also supplies the TF odom -> base_link:
+    # this way pose and velocity come from the same source.
+    odom_topic: platform/odom/filtered
+    # twist_mux (use_stamped: True), DiffDriveController (use_stamped_vel:
+    # True) and the robot-contract profile (cmd_vel_stamped: true) are all
+    # on TwistStamped.  Nav2's Jazzy default is Twist -- with the wrong
+    # type the subscription does NOT bind, and the robot stands still
+    # without an error message.
+    enable_stamped_cmd_vel: true
+    min_x_velocity_threshold: 0.001
+    min_theta_velocity_threshold: 0.001
+    failure_tolerance: 0.3
+    progress_checker_plugins: ["progress_checker"]
+    goal_checker_plugins: ["goal_checker"]
+    controller_plugins: ["FollowPath"]
+    # The pose checker, not the simple one: a turn on the spot counts as progress.  The simple checker counts only
+    # distance, and every turn in the ArchitecTHOR start corridor ran into its 10 s -- five "Failed to make
+    # progress" and five recoveries on one 1,1 m drive (2026-09-28, MPPI).
+    progress_checker:
+      plugin: "nav2_controller::PoseProgressChecker"
+      required_movement_radius: 0.5
+      required_movement_angle: 0.5
+      movement_time_allowance: 10.0
+    goal_checker:
+      plugin: "nav2_controller::SimpleGoalChecker"
+      xy_goal_tolerance: 0.25
+      # The goal orientation is DELIBERATELY not enforced (3.15 > pi covers
+      # every angle): the number would not be dependable in this state.  As
+      # long as R34 is open, localization rests on wheel odometry alone, and
+      # the skid-steer factor is unmeasured on the real robot (R37).
+      # Prescribing a 14 degree final tolerance after several meters of
+      # driving would mean claiming an accuracy the sensors do not deliver.
       #
-      # This runs into the void without a single error message: the
-      # controller_server never gets its actual velocity, `speed` stays
-      # constantly 0, and every controller built on it controls blind.
-      # Measured on 2026-08-22, and the picture was unambiguous: the
-      # RotationShimController accelerated from zero anew in EVERY cycle and
-      # never got past a single step -- 0,05 rad/s was commanded instead of
-      # the configured 0,8 (max_angular_accel 1,0 x 0,05 s cycle time =
-      # 0,05).  So the Husky turned at 2,9 degrees/s; a 180 degree turn would
-      # have taken 63 s.  After 10 s the progress checker struck, aborted,
-      # the tree replanned -- and the merry-go-round started over.
-      #
-      # It was noticed through an observation on the screen ("it turns, but
-      # very slowly"), not through an error message.  That is why
-      # `test_the_controller_actually_receives_odometry` has since checked
-      # that somebody really does PUBLISH on the configured topic -- in ROS 2
-      # the mere existence of a topic proves nothing at all, a subscriber
-      # alone makes it appear in `topic list`.
-      #
-      # platform/odom/filtered is the EKF source.  That one and not the raw
-      # platform/odom, because the EKF also supplies the TF odom -> base_link:
-      # this way pose and velocity come from the same source.
-      odom_topic: platform/odom/filtered
-      # twist_mux (use_stamped: True), DiffDriveController (use_stamped_vel:
-      # True) and the robot-contract profile (cmd_vel_stamped: true) are all
-      # on TwistStamped.  Nav2's Jazzy default is Twist -- with the wrong
-      # type the subscription does NOT bind, and the robot stands still
-      # without an error message.
-      enable_stamped_cmd_vel: true
-      min_x_velocity_threshold: 0.001
-      min_theta_velocity_threshold: 0.001
-      failure_tolerance: 0.3
-      progress_checker_plugins: ["progress_checker"]
-      goal_checker_plugins: ["goal_checker"]
-      controller_plugins: ["FollowPath"]
-      # The pose checker, not the simple one: a turn on the spot counts as progress.  The simple checker counts only
-      # distance, and every turn in the ArchitecTHOR start corridor ran into its 10 s -- five "Failed to make
-      # progress" and five recoveries on one 1,1 m drive (2026-09-28, MPPI).
-      progress_checker:
-        plugin: "nav2_controller::PoseProgressChecker"
-        required_movement_radius: 0.5
-        required_movement_angle: 0.5
-        movement_time_allowance: 10.0
-      goal_checker:
-        plugin: "nav2_controller::SimpleGoalChecker"
-        xy_goal_tolerance: 0.25
-        # The goal orientation is DELIBERATELY not enforced (3.15 > pi covers
-        # every angle): the number would not be dependable in this state.  As
-        # long as R34 is open, localization rests on wheel odometry alone, and
-        # the skid-steer factor is unmeasured on the real robot (R37).
-        # Prescribing a 14 degree final tolerance after several meters of
-        # driving would mean claiming an accuracy the sensors do not deliver.
-        #
-        # If a grasping operation later needs an aligned final pose, that
-        # belongs in as a step of its own WITH a sensor reference -- not as a
-        # tolerance on an odometry that drifts.
-        yaw_goal_tolerance: 3.15
-        stateful: true
-      FollowPath:
-        # Regulated Pure Pursuit behind the rotation shim: where the path turns away by more than
-        # angular_dist_threshold, the shim first turns the base on the spot, collision-checked over
-        # simulate_ahead_time, then RPP follows forward.  Measured against MPPI (DiffDrive, footprint-checked, able to
-        # reverse) on the same goals in ArchitecTHOR's start corridor on 2026-09-28: the shim arrived in 29 s without
-        # a recovery; MPPI crawled at 0,1 m/s, its loop fell to 8 Hz, and it needed 62-94 s and 4-5 recoveries.
-        # Forward only: the Jazzy shim does not follow a reversing path, so the planner plans none, and a dead end is
-        # left by the BackUp recovery.
-        plugin: "nav2_rotation_shim_controller::RotationShimController"
-        primary_controller: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
-        angular_dist_threshold: 0.785
-        forward_sampling_distance: 0.5
-        # 0,4 rad/s and 0,2 m/s, half of what the mock drove at: the first drives on the real a200-0553 turned and
-        # drove briskly for a room with people in it (owner, 2026-11-23).  Same ratio, so the tightest arc stays 0,5 m.
-        rotate_to_heading_angular_vel: 0.4
-        max_angular_accel: 1.0
-        simulate_ahead_time: 1.0
-        desired_linear_vel: 0.2
-        max_vel_x: 0.5              # the wheel controller clamps at 1.0
-        max_vel_theta: 0.8          # the wheel controller clamps at 1.0
-        lookahead_dist: 0.6
-        min_lookahead_dist: 0.3
-        max_lookahead_dist: 0.9
-        use_velocity_scaled_lookahead_dist: true
-        allow_reversing: false
-        # Off: the shim turns to the path; RPP's own turn would only duplicate it.
-        use_rotate_to_heading: false
-        transform_tolerance: 0.2
+      # If a grasping operation later needs an aligned final pose, that
+      # belongs in as a step of its own WITH a sensor reference -- not as a
+      # tolerance on an odometry that drifts.
+      yaw_goal_tolerance: 3.15
+      stateful: true
+    FollowPath:
+      # Regulated Pure Pursuit behind the rotation shim: where the path turns away by more than
+      # angular_dist_threshold, the shim first turns the base on the spot, collision-checked over
+      # simulate_ahead_time, then RPP follows forward.  Measured against MPPI (DiffDrive, footprint-checked, able to
+      # reverse) on the same goals in ArchitecTHOR's start corridor on 2026-09-28: the shim arrived in 29 s without
+      # a recovery; MPPI crawled at 0,1 m/s, its loop fell to 8 Hz, and it needed 62-94 s and 4-5 recoveries.
+      # Forward only: the Jazzy shim does not follow a reversing path, so the planner plans none, and a dead end is
+      # left by the BackUp recovery.
+      plugin: "nav2_rotation_shim_controller::RotationShimController"
+      primary_controller: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
+      angular_dist_threshold: 0.785
+      forward_sampling_distance: 0.5
+      # 0,4 rad/s and 0,2 m/s, half of what the mock drove at: the first drives on the real a200-0553 turned and
+      # drove briskly for a room with people in it (owner, 2026-11-23).  Same ratio, so the tightest arc stays 0,5 m.
+      rotate_to_heading_angular_vel: 0.4
+      max_angular_accel: 1.0
+      simulate_ahead_time: 1.0
+      desired_linear_vel: 0.2
+      max_vel_x: 0.5              # the wheel controller clamps at 1.0
+      max_vel_theta: 0.8          # the wheel controller clamps at 1.0
+      lookahead_dist: 0.6
+      min_lookahead_dist: 0.3
+      max_lookahead_dist: 0.9
+      use_velocity_scaled_lookahead_dist: true
+      allow_reversing: false
+      # Off: the shim turns to the path; RPP's own turn would only duplicate it.
+      use_rotate_to_heading: false
+      transform_tolerance: 0.2
 
+local_costmap:
   local_costmap:
-    local_costmap:
-      ros__parameters:
-        update_frequency: 5.0
-        publish_frequency: 2.0
-        global_frame: odom
-        robot_base_frame: base_link
-        rolling_window: true
-        width: 6
-        height: 6
-        resolution: 0.05
-        # The Husky measures 0,99 x 0,67 m, the arm packed inside that outline -- the pose the robot starts and
-        # drives in.  Its rectangle, 5 cm around it (R15: the sensor bracket and the front bumper are missing from
-        # the collision model).  Not a circle around all of it: 0,60 m puts every cell within 0,60 m of a table leg
-        # in inscribed cost -- in ArchitecTHOR's dining corner the robot stood in its own, and no plan left it
-        # (2026-09-27).
-        # The front edge reaches 0.87 m instead: the robot drives with the arm in `forward`, and there its RG6's finger
-        # tips stand 0.82 m ahead of base_link (TF and UR5 FK, 2026-11-23), plus 5 cm.  Shorter, Nav2 planned the
-        # gripper into whatever stood ahead, and the RS16 points on it -- the self-filter misses it (R63) -- lay
-        # outside the outline, where STVL's footprint clearing did not reach them: every start was start_occupied.
-        footprint: "[[0.87, 0.39], [0.87, -0.39], [-0.55, -0.39], [-0.55, 0.39]]"
-        plugins: ["obstacle_layer", "inflation_layer"]
-        # A spatio-temporal voxel layer (STVL): 3D, so the RS16's points mark a tabletop the scan's height band passes
-        # under, and every mark decays unless the lidar sees it again.  The voxel layer kept a mark until a ray passed
-        # through it, which the RS16's 16 rings seldom do: after some driving the global costmap was 0.8 % free, 20 %
-        # lethal and 55 % inscribed on the ManiSkill stack, and a clicked goal in the open corridor came back "Goal
-        # was in lethal cost" at every heading (2026-09-27).  Here, near the robot, a mark lasts 10 s out of view.
-        obstacle_layer:
-          plugin: "spatio_temporal_voxel_layer/SpatioTemporalVoxelLayer"
-          enabled: true
-          voxel_decay: 10.0
-          decay_model: 0  # linear
-          voxel_size: 0.05
-          track_unknown_space: true
-          mark_threshold: 0
-          update_footprint_enabled: true
-          combination_method: 1  # max with the layers below
-          origin_z: 0.0
-          publish_voxel_map: false
-          transform_tolerance: 0.2
-          mapping_mode: false
-          map_save_duration: 60.0
-          observation_sources: points_mark points_clear
-          # The RS16's points without the robot's own body (self_filter), from just above the floor to above the arm
-          # and the arch: what the robot would run into at any height.
-          points_mark:
-            data_type: PointCloud2
-            topic: /a200_0553/sensors/lidar3d_0/points_filtered
-            marking: true
-            clearing: false
-            obstacle_range: 8.0
-            min_obstacle_height: 0.05
-            max_obstacle_height: 1.6
-            expected_update_rate: 0.0
-            observation_persistence: 0.0
-            inf_is_valid: false
-            filter: "voxel"
-            voxel_min_points: 0
-            clear_after_reading: true
-          # The RS16's frustum, which clears: 360 degrees around, its rings from -15 to +15 degrees (the half angle is
-          # what vertical_fov_angle takes for a lidar), from its 0.2 m blind zone to 10 m.
-          points_clear:
-            enabled: true
-            data_type: PointCloud2
-            topic: /a200_0553/sensors/lidar3d_0/points_filtered
-            marking: false
-            clearing: true
-            min_z: 0.2
-            max_z: 10.0
-            vertical_fov_angle: 0.5236
-            vertical_fov_padding: 0.05
-            horizontal_fov_angle: 6.29
-            decay_acceleration: 5.0
-            model_type: 1  # 3D lidar
-        inflation_layer:
-          plugin: "nav2_costmap_2d::InflationLayer"
-          cost_scaling_factor: 3.0
-          inflation_radius: 0.70
-
-  global_costmap:
-    global_costmap:
-      ros__parameters:
-        update_frequency: 1.0
-        publish_frequency: 1.0
-        global_frame: map
-        robot_base_frame: base_link
-        footprint: "[[0.87, 0.39], [0.87, -0.39], [-0.55, -0.39], [-0.55, 0.39]]"  # as the local costmap's
-        resolution: 0.05
+    ros__parameters:
+      update_frequency: 5.0
+      publish_frequency: 2.0
+      global_frame: odom
+      robot_base_frame: base_link
+      rolling_window: true
+      width: 6
+      height: 6
+      resolution: 0.05
+      # The Husky measures 0,99 x 0,67 m, the arm packed inside that outline -- the pose the robot starts and
+      # drives in.  Its rectangle, 5 cm around it (R15: the sensor bracket and the front bumper are missing from
+      # the collision model).  Not a circle around all of it: 0,60 m puts every cell within 0,60 m of a table leg
+      # in inscribed cost -- in ArchitecTHOR's dining corner the robot stood in its own, and no plan left it
+      # (2026-09-27).
+      # The front edge reaches 0.87 m instead: the robot drives with the arm in `forward`, and there its RG6's finger
+      # tips stand 0.82 m ahead of base_link (TF and UR5 FK, 2026-11-23), plus 5 cm.  Shorter, Nav2 planned the
+      # gripper into whatever stood ahead, and the RS16 points on it -- the self-filter misses it (R63) -- lay
+      # outside the outline, where STVL's footprint clearing did not reach them: every start was start_occupied.
+      footprint: "[[0.87, 0.39], [0.87, -0.39], [-0.55, -0.39], [-0.55, 0.39]]"
+      plugins: ["obstacle_layer", "inflation_layer"]
+      # A spatio-temporal voxel layer (STVL): 3D, so the RS16's points mark a tabletop the scan's height band passes
+      # under, and every mark decays unless the lidar sees it again.  The voxel layer kept a mark until a ray passed
+      # through it, which the RS16's 16 rings seldom do: after some driving the global costmap was 0.8 % free, 20 %
+      # lethal and 55 % inscribed on the ManiSkill stack, and a clicked goal in the open corridor came back "Goal
+      # was in lethal cost" at every heading (2026-09-27).  Here, near the robot, a mark lasts 10 s out of view.
+      obstacle_layer:
+        plugin: "spatio_temporal_voxel_layer/SpatioTemporalVoxelLayer"
+        enabled: true
+        voxel_decay: 10.0
+        decay_model: 0  # linear
+        voxel_size: 0.05
         track_unknown_space: true
-        plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
-        static_layer:
-          plugin: "nav2_costmap_2d::StaticLayer"
-          map_subscribe_transient_local: true
-          # slam_toolbox maps the gripper ahead of a standing robot (R63), and the cell stays occupied until the robot
-          # moves; under the footprint it is the robot itself, so it is cleared there (2026-11-23).
-          footprint_clearing_enabled: true
-        # A spatio-temporal voxel layer (STVL): 3D, so the RS16's points mark a tabletop the scan's height band passes
-        # under, and every mark decays unless the lidar sees it again.  The voxel layer kept a mark until a ray passed
-        # through it, which the RS16's 16 rings seldom do: after some driving the global costmap was 0.8 % free, 20 %
-        # lethal and 55 % inscribed on the ManiSkill stack, and a clicked goal in the open corridor came back "Goal
-        # was in lethal cost" at every heading (2026-09-27).  In the global costmap 15 s: walls stay in the slam map
-        # below.
-        obstacle_layer:
-          plugin: "spatio_temporal_voxel_layer/SpatioTemporalVoxelLayer"
+        mark_threshold: 0
+        update_footprint_enabled: true
+        combination_method: 1  # max with the layers below
+        origin_z: 0.0
+        publish_voxel_map: false
+        transform_tolerance: 0.2
+        mapping_mode: false
+        map_save_duration: 60.0
+        observation_sources: points_mark points_clear
+        # The RS16's points without the robot's own body (self_filter), from just above the floor to above the arm
+        # and the arch: what the robot would run into at any height.
+        points_mark:
+          data_type: PointCloud2
+          topic: <robot_namespace>/sensors/lidar3d_0/points_filtered
+          marking: true
+          clearing: false
+          obstacle_range: 8.0
+          min_obstacle_height: 0.05
+          max_obstacle_height: 1.6
+          expected_update_rate: 0.0
+          observation_persistence: 0.0
+          inf_is_valid: false
+          filter: "voxel"
+          voxel_min_points: 0
+          clear_after_reading: true
+        # The RS16's frustum, which clears: 360 degrees around, its rings from -15 to +15 degrees (the half angle is
+        # what vertical_fov_angle takes for a lidar), from its 0.2 m blind zone to 10 m.
+        points_clear:
           enabled: true
-          voxel_decay: 15.0
-          decay_model: 0  # linear
-          voxel_size: 0.05
-          track_unknown_space: true
-          mark_threshold: 0
-          update_footprint_enabled: true
-          combination_method: 1  # max with the layers below
-          origin_z: 0.0
-          publish_voxel_map: false
-          transform_tolerance: 0.2
-          mapping_mode: false
-          map_save_duration: 60.0
-          observation_sources: points_mark points_clear
-          # The RS16's points without the robot's own body (self_filter), from just above the floor to above the arm
-          # and the arch: what the robot would run into at any height.
-          points_mark:
-            data_type: PointCloud2
-            topic: /a200_0553/sensors/lidar3d_0/points_filtered
-            marking: true
-            clearing: false
-            obstacle_range: 8.0
-            min_obstacle_height: 0.05
-            max_obstacle_height: 1.6
-            expected_update_rate: 0.0
-            observation_persistence: 0.0
-            inf_is_valid: false
-            filter: "voxel"
-            voxel_min_points: 0
-            clear_after_reading: true
-          # The RS16's frustum, which clears: 360 degrees around, its rings from -15 to +15 degrees (the half angle is
-          # what vertical_fov_angle takes for a lidar), from its 0.2 m blind zone to 10 m.
-          points_clear:
-            enabled: true
-            data_type: PointCloud2
-            topic: /a200_0553/sensors/lidar3d_0/points_filtered
-            marking: false
-            clearing: true
-            min_z: 0.2
-            max_z: 10.0
-            vertical_fov_angle: 0.5236
-            vertical_fov_padding: 0.05
-            horizontal_fov_angle: 6.29
-            decay_acceleration: 5.0
-            model_type: 1  # 3D lidar
-        inflation_layer:
-          plugin: "nav2_costmap_2d::InflationLayer"
-          cost_scaling_factor: 3.0
-          # At least the footprint's circumscribed radius (0.97 m with the arm out ahead and the padding): below it the
-          # lattice planner loses its cheap collision check -- "inflation radius (0.700000) is smaller than the
-          # circumscribed radius (0.966644)" on the a200-0553 (2026-11-23).  At 0.97 m the cost is ~44 of 253.
-          inflation_radius: 1.0
+          data_type: PointCloud2
+          topic: <robot_namespace>/sensors/lidar3d_0/points_filtered
+          marking: false
+          clearing: true
+          min_z: 0.2
+          max_z: 10.0
+          vertical_fov_angle: 0.5236
+          vertical_fov_padding: 0.05
+          horizontal_fov_angle: 6.29
+          decay_acceleration: 5.0
+          model_type: 1  # 3D lidar
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.70
 
-  planner_server:
+global_costmap:
+  global_costmap:
     ros__parameters:
-      expected_planner_frequency: 20.0
-      planner_plugins: ["GridBased"]
-      # Smac State Lattice with Nav2's differential-drive primitives: arcs, straights and turns on the spot.  It checks
-      # the footprint, not a circle, along the whole path and through every turn in place -- a turn the rectangle
-      # does not fit in is not planned.  The id stays GridBased, which the behavior trees name.
-      GridBased:
-        plugin: "nav2_smac_planner::SmacPlannerLattice"
-        # 5 cm, like the costmaps; 0,5 m: the tightest arc RPP drives at its desired 0,2 m/s within 0,4 rad/s.
-        lattice_filepath: "/opt/ros/jazzy/share/nav2_smac_planner/sample_primitives/\
-          5cm_resolution/0.5m_turning_radius/diff/output.json"
-        # Forward only, see FollowPath.  A turn on the spot costs more than an arc.
-        allow_reverse_expansion: false
-        rotation_penalty: 5.0
-        # 0: a goal in an obstacle is refused.  With 0,5 NavFn planned to the nearest free cell instead -- a goal
-        # under a dining table ended at the start, the base never moved, and the navigator reported the goal as
-        # reached (2026-09-27, ManiSkill with the RS16).
-        tolerance: 0.0
-        allow_unknown: true
-        max_planning_time: 5.0
-        smooth_path: true
-
-  behavior_server:
-    ros__parameters:
-      local_frame: odom
+      update_frequency: 1.0
+      publish_frequency: 1.0
       global_frame: map
       robot_base_frame: base_link
-      # Applies PER NODE -- setting it only on the controller_server is not
-      # enough.  Without it spin and backup publish geometry_msgs/Twist while
-      # twist_mux subscribes exclusively to TwistStamped: the recovery
-      # commands then NEVER arrive at the base, and the robot stays stuck in
-      # the dead end instead of freeing itself.
-      #
-      # Measured in the mock on 2026-08-22 -- /a200_0553/cmd_vel carried both
-      # types: controller_server -> TwistStamped, behavior_server -> Twist
-      # (3 publishers, one per behaviour).  No test had found it: without a
-      # lidar the costmap has no obstacles, so a recovery never triggers.
-      # Foxglove reported it ("Multiple channels advertise the same topic ...
-      # but the schema ... do not match") -- the warning was real, not a
-      # display glitch.
-      enable_stamped_cmd_vel: true
-      behavior_plugins: ["spin", "backup", "wait"]
-      spin:
-        plugin: "nav2_behaviors::Spin"
-      backup:
-        plugin: "nav2_behaviors::BackUp"
-      wait:
-        plugin: "nav2_behaviors::Wait"
-      max_rotational_vel: 0.4     # as the shim's turn (2026-11-23)
-      min_rotational_vel: 0.2
-      rotational_acc_lim: 1.0
+      footprint: "[[0.87, 0.39], [0.87, -0.39], [-0.55, -0.39], [-0.55, 0.39]]"  # as the local costmap's
+      resolution: 0.05
+      track_unknown_space: true
+      plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
+      static_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_subscribe_transient_local: true
+        # slam_toolbox maps the gripper ahead of a standing robot (R63), and the cell stays occupied until the robot
+        # moves; under the footprint it is the robot itself, so it is cleared there (2026-11-23).
+        footprint_clearing_enabled: true
+      # A spatio-temporal voxel layer (STVL): 3D, so the RS16's points mark a tabletop the scan's height band passes
+      # under, and every mark decays unless the lidar sees it again.  The voxel layer kept a mark until a ray passed
+      # through it, which the RS16's 16 rings seldom do: after some driving the global costmap was 0.8 % free, 20 %
+      # lethal and 55 % inscribed on the ManiSkill stack, and a clicked goal in the open corridor came back "Goal
+      # was in lethal cost" at every heading (2026-09-27).  In the global costmap 15 s: walls stay in the slam map
+      # below.
+      obstacle_layer:
+        plugin: "spatio_temporal_voxel_layer/SpatioTemporalVoxelLayer"
+        enabled: true
+        voxel_decay: 15.0
+        decay_model: 0  # linear
+        voxel_size: 0.05
+        track_unknown_space: true
+        mark_threshold: 0
+        update_footprint_enabled: true
+        combination_method: 1  # max with the layers below
+        origin_z: 0.0
+        publish_voxel_map: false
+        transform_tolerance: 0.2
+        mapping_mode: false
+        map_save_duration: 60.0
+        observation_sources: points_mark points_clear
+        # The RS16's points without the robot's own body (self_filter), from just above the floor to above the arm
+        # and the arch: what the robot would run into at any height.
+        points_mark:
+          data_type: PointCloud2
+          topic: <robot_namespace>/sensors/lidar3d_0/points_filtered
+          marking: true
+          clearing: false
+          obstacle_range: 8.0
+          min_obstacle_height: 0.05
+          max_obstacle_height: 1.6
+          expected_update_rate: 0.0
+          observation_persistence: 0.0
+          inf_is_valid: false
+          filter: "voxel"
+          voxel_min_points: 0
+          clear_after_reading: true
+        # The RS16's frustum, which clears: 360 degrees around, its rings from -15 to +15 degrees (the half angle is
+        # what vertical_fov_angle takes for a lidar), from its 0.2 m blind zone to 10 m.
+        points_clear:
+          enabled: true
+          data_type: PointCloud2
+          topic: <robot_namespace>/sensors/lidar3d_0/points_filtered
+          marking: false
+          clearing: true
+          min_z: 0.2
+          max_z: 10.0
+          vertical_fov_angle: 0.5236
+          vertical_fov_padding: 0.05
+          horizontal_fov_angle: 6.29
+          decay_acceleration: 5.0
+          model_type: 1  # 3D lidar
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 3.0
+        # At least the footprint's circumscribed radius (0.97 m with the arm out ahead and the padding): below it the
+        # lattice planner loses its cheap collision check -- "inflation radius (0.700000) is smaller than the
+        # circumscribed radius (0.966644)" on the a200-0553 (2026-11-23).  At 0.97 m the cost is ~44 of 253.
+        inflation_radius: 1.0
 
-  map_server:
-    ros__parameters:
-      yaml_filename: "empty_room.yaml"
+planner_server:
+  ros__parameters:
+    expected_planner_frequency: 20.0
+    planner_plugins: ["GridBased"]
+    # Smac State Lattice with Nav2's differential-drive primitives: arcs, straights and turns on the spot.  It checks
+    # the footprint, not a circle, along the whole path and through every turn in place -- a turn the rectangle
+    # does not fit in is not planned.  The id stays GridBased, which the behavior trees name.
+    GridBased:
+      plugin: "nav2_smac_planner::SmacPlannerLattice"
+      # 5 cm, like the costmaps; 0,5 m: the tightest arc RPP drives at its desired 0,2 m/s within 0,4 rad/s.
+      lattice_filepath: "/opt/ros/jazzy/share/nav2_smac_planner/sample_primitives/\
+        5cm_resolution/0.5m_turning_radius/diff/output.json"
+      # Forward only, see FollowPath.  A turn on the spot costs more than an arc.
+      allow_reverse_expansion: false
+      rotation_penalty: 5.0
+      # 0: a goal in an obstacle is refused.  With 0,5 NavFn planned to the nearest free cell instead -- a goal
+      # under a dining table ended at the start, the base never moved, and the navigator reported the goal as
+      # reached (2026-09-27, ManiSkill with the RS16).
+      tolerance: 0.0
+      allow_unknown: true
+      max_planning_time: 5.0
+      smooth_path: true
 
-  amcl:
-    ros__parameters:
-      # AMCL only comes along once the sensor path delivers scans (task 9).
-      # Until then a static_transform_publisher takes over the edge
-      # map -> odom: an AMCL without scans publishes NO transform at all, and
-      # the TF chain would stand still.
-      base_frame_id: base_link
-      odom_frame_id: odom
-      global_frame_id: map
-      scan_topic: /a200_0553/sensors/lidar3d_0/scan
-      robot_model_type: "nav2_amcl::DifferentialMotionModel"
-      laser_model_type: "likelihood_field"
-      min_particles: 500
-      max_particles: 2000
-      update_min_d: 0.25
-      update_min_a: 0.2
-      laser_max_range: 25.0
-      laser_min_range: 0.2
-      set_initial_pose: true
-      initial_pose: {x: 0.0, y: 0.0, z: 0.0, yaw: 0.0}
+behavior_server:
+  ros__parameters:
+    local_frame: odom
+    global_frame: map
+    robot_base_frame: base_link
+    # Applies PER NODE -- setting it only on the controller_server is not
+    # enough.  Without it spin and backup publish geometry_msgs/Twist while
+    # twist_mux subscribes exclusively to TwistStamped: the recovery
+    # commands then NEVER arrive at the base, and the robot stays stuck in
+    # the dead end instead of freeing itself.
+    #
+    # Measured in the mock -- the namespace's cmd_vel carried both
+    # types: controller_server -> TwistStamped, behavior_server -> Twist
+    # (3 publishers, one per behaviour).  No test had found it: without a
+    # lidar the costmap has no obstacles, so a recovery never triggers.
+    # Foxglove reported it ("Multiple channels advertise the same topic ...
+    # but the schema ... do not match") -- the warning was real, not a
+    # display glitch.
+    enable_stamped_cmd_vel: true
+    behavior_plugins: ["spin", "backup", "wait"]
+    spin:
+      plugin: "nav2_behaviors::Spin"
+    backup:
+      plugin: "nav2_behaviors::BackUp"
+    wait:
+      plugin: "nav2_behaviors::Wait"
+    max_rotational_vel: 0.4     # as the shim's turn (2026-11-23)
+    min_rotational_vel: 0.2
+    rotational_acc_lim: 1.0
+
+map_server:
+  ros__parameters:
+    yaml_filename: "empty_room.yaml"
+
+amcl:
+  ros__parameters:
+    # AMCL only comes along once the sensor path delivers scans (task 9).
+    # Until then a static_transform_publisher takes over the edge
+    # map -> odom: an AMCL without scans publishes NO transform at all, and
+    # the TF chain would stand still.
+    base_frame_id: base_link
+    odom_frame_id: odom
+    global_frame_id: map
+    scan_topic: <robot_namespace>/sensors/lidar3d_0/scan
+    robot_model_type: "nav2_amcl::DifferentialMotionModel"
+    laser_model_type: "likelihood_field"
+    min_particles: 500
+    max_particles: 2000
+    update_min_d: 0.25
+    update_min_a: 0.2
+    laser_max_range: 25.0
+    laser_min_range: 0.2
+    set_initial_pose: true
+    initial_pose: {x: 0.0, y: 0.0, z: 0.0, yaw: 0.0}
