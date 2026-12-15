@@ -21,5 +21,5 @@ setup(
     maintainer_email="hannes.voss@haw-hamburg.de",
     description="The wrist D435's depth as a throttled PointCloud2 for move_group's occupancy map monitor.",
     license="MIT",
-    entry_points={"console_scripts": ["octomap_feed = husky_octomap_feed.feed:main"]},
+    entry_points={"console_scripts": ["octomap_feed = husky_octomap_feed.node:main"]},
 )

@@ -57,7 +57,7 @@ def test_nothing_usable_gives_an_empty_cloud_of_the_right_shape(depth, k):
 def test_the_launch_starts_the_executable_setup_py_installs():
     """``ros2 launch`` resolves ``executable`` in lib/husky_octomap_feed, where setup.cfg puts the console scripts."""
     package = Path(__file__).resolve().parents[2] / "src" / "husky_octomap_feed"
-    entry = re.search(r'"(\w+) = husky_octomap_feed\.feed:main"', (package / "setup.py").read_text(encoding="utf-8"))
-    assert entry, "setup.py declares no console script for husky_octomap_feed.feed:main"
+    entry = re.search(r'"(\w+) = husky_octomap_feed\.node:main"', (package / "setup.py").read_text(encoding="utf-8"))
+    assert entry, "setup.py declares no console script for husky_octomap_feed.node:main"
     launch = (package / "launch" / "octomap_feed.launch.py").read_text(encoding="utf-8")
     assert f'executable="{entry.group(1)}"' in launch
