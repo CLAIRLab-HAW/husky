@@ -9,21 +9,12 @@ system:
     namespace: a200_0553
     middleware:
       implementation: rmw_zenoh_cpp # alternative: rmw_fastrtps_cpp
-    # Overlay workspaces.  The generator writes them into /etc/clearpath/setup.bash (and, in the offboard
-    # container, into /clearpath/setup.bash), so this list is what puts a package on AMENT_PREFIX_PATH for
-    # EVERYTHING that follows: the generator's own $(find ...), RViz and the foxglove_bridge resolving
-    # package:// meshes, and every helper that sources the chain.
-    #
-    # TWO of them, the two clones the installer builds, one colcon workspace each.  ~/tools carries the COMPONENTS on
-    # the flange (rg6_description with the measured rg6_v2.yaml, rg6_control, tool_description's macros); ~/husky
-    # carries THIS ROBOT (husky_extras_description: sensor arch, where the hand is bolted onto the UR5 flange, the
-    # lidar on its mount; the lidars' macros; husky_bringup, husky_bt_joy, husky_lidar, husky_navigation,
-    # husky_octomap_feed, husky_ur_state).  platform.extras.urdf.path below names a file of husky's, which includes
-    # macros of both -- so both have to be listed, and a missing build is not a mesh that fails to draw but a
-    # generator run that dies on the include.
+    # Overlay workspaces, written into /etc/clearpath/setup.bash (offboard: /clearpath/setup.bash): this list puts a
+    # package on AMENT_PREFIX_PATH for the generator's $(find ...), RViz, the foxglove_bridge and every helper.  Both:
+    # the file under platform.extras.urdf.path includes macros of both, and a missing build kills the generator run.
     workspaces:
       - /home/robot/tools/install/setup.bash   # rg6_description, rg6_control, gripper_control, tool_description
-      - /home/robot/husky/install/setup.bash   # husky_extras_description (the file under extras.urdf below) and the rest
+      - /home/robot/husky/install/setup.bash   # husky_extras_description (the file under extras.urdf) and the rest
 platform:
   mcu:
     protocol: proton
@@ -38,24 +29,19 @@ platform:
       # package:// meshes inside it resolve through the workspaces above.  Both halves of the pair have to move
       # together when this path does.
       path: /home/robot/husky/src/husky_extras_description/urdf/clearpath_extras.urdf.xacro
-    # What the robot starts beyond Clearpath's services, run by its clearpath-platform-extras service: the lidar's
-    # driver and self filter (husky_lidar) and the scan on them (husky_navigation), read-only, the Bluetooth
-    # joystick pairing and the octomap feed.  A list in clearpath_config 2.9.x (Clearpath's docs still say one
-    # file).  It names a PACKAGE and a path in its share, not an absolute path: clearpath_generator_robot 2.9.3 builds
-    # Package(launch.package) unconditionally and dies on 'pkg_' + None.  Each takes the robot's namespace as an
-    # argument: the generator passes an extras launch none, and a test holds it equal to system.ros2.namespace.
-    # lidar_model names the robot's ONE lidar in the slot lidar3d_0: rs16, or qb2 (the lab's Blickfeld Qb2) in its
-    # place (husky_lidar.models).  The container's sim plants read it here; the extras file's
-    # lidar_model default has to say the same, which its tests hold, since the generator passes it no arguments.  A
-    # switch to qb2 also wants the mount pose below measured again, and a rerun of the installer (R88).
+    # What the clearpath-platform-extras service starts beyond Clearpath's services.  A list in clearpath_config 2.9.x,
+    # whatever its docs say; each names a PACKAGE, as clearpath_generator_robot 2.9.3 dies on 'pkg_' + None otherwise.
+    # The generator passes no arguments, so each states the namespace; a test holds it equal to system.ros2.namespace.
     launch:
+      # The lidar's driver and self filter (husky_lidar) and the scan on them (husky_navigation), read-only.
       - package: husky_bringup
         path: launch/lidar.launch.py
         args:
           namespace: a200_0553
+          # The robot's lidar in the slot lidar3d_0: rs16, or the lab's Blickfeld qb2 (husky_lidar.models).  The sim
+          # plants read it here, and the extras file's default must say the same (its tests hold it).  A switch to qb2
+          # wants the mount pose below measured again and a rerun of the installer (R88).
           lidar_model: rs16
-      # The Bluetooth joystick pairing (husky_bt_joy): the BlueZ agent and bt_joy/open_pairing, started only where
-      # the installer wrote its D-Bus policy.
       # The UM7's gyro bias, learned while the wheels stand still and taken off before the EKF (husky_navigation).
       - package: husky_navigation
         path: launch/gyro_bias.launch.py
@@ -66,6 +52,8 @@ platform:
         path: launch/arm_drive_lock.launch.py
         args:
           namespace: a200_0553
+      # The Bluetooth joystick pairing (husky_bt_joy): the BlueZ agent and bt_joy/open_pairing, started only where
+      # the installer wrote its D-Bus policy.
       - package: husky_bt_joy
         path: launch/bt_joy.launch.py
         args:
@@ -79,11 +67,10 @@ platform:
     ros_parameters:
       joy_node:
         # The Xbox 360 wireless receiver's pad under its own udev name (installer, managed udev block): js0 goes to
-        # whichever joystick appears first, and ds4drv's virtual pad or the phone took it (2026-09-29).
+        # whichever joystick appears first, which can be ds4drv's virtual pad or the phone.
         dev: /dev/input/xbox_pad
-      # The base's two teleop speeds, LB normal and RB turbo. The same values the generator writes without this block
-      # (measured in /etc/clearpath/platform/config/teleop_joy.yaml, 2026-09-26) -- stated here because the workstation
-      # reads them from this file: the profile copies them (base.drive_speeds, test_ssot_parity) and the plan server
+      # The base's teleop speeds, LB normal and RB turbo: the generator's own values, stated here because the
+      # workstation reads them from this file (the profile's base.drive_speeds, test_ssot_parity) and the plan server
       # offers them to every client that drives the base.
       teleop_twist_joy_node:
         scale_linear.x: 0.4
@@ -93,93 +80,53 @@ platform:
       controller_manager:
         update_rate: 10 # mcu is slow so we give more time
         # cycle_time_error_threshold: 0.1
-      # The EKF fuses the wheel odometry's VELOCITIES, not its pose.  Clearpath's default fuses x, y and yaw as well,
-      # and with the MCU's 10 Hz the filter stood still between two reports and then jumped: the base moved in
-      # 10 Hz steps -- at 0.4 m/s 4 cm each, and up to 2 m/s in one 20 ms sample while its speed changed (measured
-      # 2026-09-27 on the a200's MuJoCo stack: the robot shook while driving and most of all while braking).  Fed
-      # velocities, it carries the pose on with them between two reports; the IMU adds the yaw rate as before.
-      # The arm out of a drive pose locks Nav2's cmd_vel (husky_navigation.arm_drive_lock, started below): priority 5
-      # sits above Nav2's `external` (1) and below the marker (8), the joystick (10) and the RC (12), so a person
-      # still drives.  A lock that stops arriving counts as locked after 0.5 s.  Clearpath's generator merges it
-      # into the platform's twist_mux.yaml as locks.arm_out (checked with generate_param, 2026-11-23).
+      # The arm out of a drive pose locks Nav2's cmd_vel (husky_navigation.arm_drive_lock): priority 5 sits above
+      # Nav2's `external` (1) and below the marker (8), the joystick (10) and the RC (12), so a person still drives.
       twist_mux:
+        # The generator merges this into twist_mux.yaml as locks.arm_out; a silent lock counts as locked after 0.5 s.
         locks:
           arm_out:
             topic: 'platform/arm_drive_lock'
             timeout: 0.5
             priority: 5
       ekf_node:
+        # The wheel odometry by its VELOCITIES only (Clearpath's default fuses x, y and yaw too): at the MCU's 10 Hz
+        # the pose made the base move in 10 Hz steps, 4 cm each at 0.4 m/s, and shake while driving and braking.
         # x y z, roll pitch yaw, vx vy vz, vroll vpitch vyaw, ax ay az
         odom0_config: [false, false, false, false, false, false, true, true, false,
                        false, false, true, false, false, false]
-        # The IMU only with its yaw rate.  Clearpath's default fuses its x acceleration as well, and the a200's UM7
-        # reports gravity on -y while its orientation says a -90 deg pitch: after the gravity removal ~+9.9 m/s^2 stay
-        # in x, and odom->base_link ran 11 cm ahead and back every 0.1 s at standstill (measured 2026-09-29, R66).
-        # With odom0 on velocities alone (above) nothing pulls that back, so the two go out together.
+        # The IMU by its yaw rate only (Clearpath's default fuses its x acceleration too): ~+9.9 m/s^2 of gravity
+        # stayed in x, and odom->base_link ran 11 cm ahead and back every 0.1 s at standstill (R66).  With odom0 on
+        # velocities alone nothing would pull that back.
         imu0_config: [false, false, false, false, false, false, false, false, false,
                       false, false, true, false, false, false]
-        # The topic as well: Clearpath's generator writes imu0 only while these extras name no ekf_node, so with them
-        # the EKF read the wheels alone (R66) -- and the a200's wheels report a turn 16-18 % short (91 deg turned,
-        # 76 deg reported; 2026-11-23), which put rotated copies of every wall into the SLAM map.
-        # The UM7's rate with the gyro bias learned at rest taken off (husky_navigation.gyro_bias, started below): read
-        # raw, the EKF integrated the bias while the robot stood -- 0.91 deg/min against 0.05 unbiased (2026-11-23).
+        # The topic too: the generator writes imu0 only while these extras name no ekf_node (R66), and the wheels
+        # alone report a turn 16-18 % short.  The rate has the gyro bias learned at rest taken off
+        # (husky_navigation.gyro_bias): read raw, the EKF drifted 0.91 deg/min at rest against 0.05 unbiased.
         imu0: sensors/imu_0/data_unbiased
         imu0_differential: false
         imu0_queue_size: 10
         imu0_remove_gravitational_acceleration: true
-      # And it follows the wheels' linear speed closely: at the generated 0.001 the filter took some 70 % of a speed
+      # The EKF follows the wheels' linear speed closely: at the generated 0.001 the filter took some 70 % of a speed
       # change per report and the pose still stepped while the speed changed.  The encoders measure the linear speed
       # directly; the yaw rate keeps its 0.01, as a skid steer's wheels measure turning poorly and the IMU weighs in.
       platform_velocity_controller:
         twist_covariance_diagonal: [0.00001, 0.00001, 0.001, 0.001, 0.001, 0.01]
-        # The ROLLING radius of the mounted tires, not Clearpath's nominal 0.1651 (13 inch): a straight run of 2.515 m
-        # on a folding rule turned the wheels by 17.026 rad, and the odometry reported 2.811 m (2026-10-07, R58).
-        # Tape: 29-30 cm across unloaded, the hubs 13-14 cm above the floor loaded -- the loaded radius is the
-        # ground reference (patch_ride_height), this one the odometry's and the commanded speed's.
+        # The ROLLING radius of the mounted tires, not Clearpath's nominal 0.1651: a straight run of 2.515 m turned the
+        # wheels by 17.026 rad (R58).  The loaded radius is the ground reference (patch_ride_height), this one the
+        # odometry's and the commanded speed's.
         wheel_radius: 0.1477
-      # Asset allowlist of the foxglove_bridge.
-      #
-      # WHY THIS HAS TO STAND HERE AT ALL: the foxglove_bridge ships a correct
-      # default (measured at the node: '^package://(?:[-\w%]+/)*
-      # [-\w%.]+\.(...)$'). It just never comes into play -- Clearpath's
-      # template clearpath_diagnostics/config/foxglove_bridge.yaml SETS the
-      # parameter, and a set parameter hides the node default. The generator
-      # writes it mangled while doing so (see below), so without this block the
-      # generated file carries an allowlist that matches NOTHING -- not even
-      # package://. Leaving it out would only work if the key were not generated
-      # at all; but ros_parameters can only override, not delete. So this block
-      # restores what would hold anyway without the writer bug.
-      #
-      # ATTENTION, THE REASON FOR THE UNUSUAL SPELLING: NO backslash may appear
-      # here. The generator's ParamWriter writes scalars correctly in single
-      # quotes, but LISTS through Python's repr -- and that doubles every
-      # backslash. YAML single quotes then read it back literally, '\w' becomes
-      # backslash-backslash-w, and the regex matches NOTHING any more. Measured:
-      # with \w the generated file is broken, patched or not.
-      #
-      # Hence the backslash-free, exactly equivalent version:
-      #   \w -> [A-Za-z0-9_]   (in std::regex/ECMAScript exactly what \w is)
-      #   \. -> [.]            (inside a character class, . is literal)
-      # foxglove_bridge keeps the patterns as std::vector<std::regex> and
-      # compares with std::regex_match (utils.hpp, isWhitelisted) -- against that
-      # engine both versions agree on a corpus of matches and non-matches,
-      # including non-ASCII.
-      #
-      # The value deliberately mirrors Clearpath's template, not the node
-      # default. The only difference would be a dot in the filename stem -- of
-      # 409 meshes under /opt/ros/jazzy/share, none has one.
+      # The foxglove_bridge's asset allowlist: Clearpath's template sets it, hiding the node's correct default, and the
+      # generator writes it mangled into one that matches nothing.  ros_parameters can override a key but not delete
+      # it, so this block restores it, as Clearpath's template has it.
       foxglove_bridge:
+        # NO backslash: the generator writes lists through Python's repr, which doubles every backslash, and the regex
+        # then matches nothing.  [A-Za-z0-9_] is exactly std::regex's \w, and [.] a literal dot.
         asset_uri_allowlist:
           - '^package://(?:[-A-Za-z0-9_%]+/)*[-A-Za-z0-9_%]+[.](?:dae|fbx|glb|gltf|jpeg|jpg|mtl|obj|png|stl|tif|tiff|urdf|webp|xacro)$'
-      # Analyzer group "Manipulator" for the diagnostic_aggregator. The
-      # Clearpath generator only knows platform and sensor analyzers; without
-      # this block the statuses of the manipulator_diagnostics node land in the
-      # catch-all and do not appear in Cockpit as their own group; the generator
-      # flattens the nesting onto the dotted keys ROS expects by itself.
-      #
-      # The block stands here unconditionally: if the diagnostics node does not
-      # run, Cockpit shows the group as STALE instead of letting it vanish. That
-      # is the more visible state; to undo it, remove this block.
+      # The "Manipulator" analyzer group: the generator knows only platform and sensor analyzers, so without it the
+      # manipulator_diagnostics statuses land in the catch-all, not in a Cockpit group of their own.  It stands
+      # unconditionally: with the node down, Cockpit shows the group STALE rather than dropping it.
       diagnostic_aggregator:
         manipulator:
           type: diagnostic_aggregator/AnalyzerGroup
@@ -248,33 +195,22 @@ platform:
       type: a200.top_plate
       model: large
       parent: default_mount
-      # The plate sits where it is bolted: the deck measuring ~330 mm above ground instead of the nominal 363 is
-      # TYRE SQUISH under the UR mass, and squish lowers the whole vehicle towards the ground rather than pulling
-      # the deck down onto the chassis. Carrying those 31 mm here instead drives the superstructure INTO the
-      # chassis and the wheels -- measured 2026-09-01, move_group then answers valid=False for every state
-      # (husky_top_assembly 25.78 mm inside base_link), so no plan starts at all. The ride height lives in
-      # patch_ride_height (scripts/patch_ride_height.py), which puts this vehicle's LOADED wheel radius into the
-      # a200 description, where clearpath_config has no lever.
+      # The plate sits where it is bolted: the deck's ~330 mm instead of the nominal 363 is TIRE SQUISH, which lowers
+      # the whole vehicle.  Lowered here, the superstructure sits inside the chassis and move_group finds every state
+      # invalid; the ride height lives in patch_ride_height (scripts/patch_ride_height.py).
       xyz: [0.0, 0.0, 0.0]
       rpy: [0.0, 0.0, 0.0]
       enabled: true
-# The RoboSense RS-LiDAR-16 on the sensor arch.  clearpath_config has no RoboSense model (2.9.x: its lidar3d models
-# are velodyne_lidar, ouster_os1 and seyond_lidar, hesai_lidar only on its jazzy branch; Lidar3D.assert_model refuses
-# any other), so sensors.lidar3d cannot carry it.  This file places the FRAME the sensor stands on, and
-# husky_extras_description hangs rs16_description's macro there: lidar3d_0_link on the mounting face, lidar3d_0_laser
-# 39 mm above it, the frame rslidar_sdk writes into every PointCloud2.  The driver starts through
-# platform.extras.launch above (husky_lidar, config/rslidar.yaml, the same file for container and robot).
+# The RoboSense RS-LiDAR-16 on the sensor arch: clearpath_config has no RoboSense lidar3d model, so this places only
+# the FRAME it stands on, and husky_extras_description hangs rs16_description's macro there (lidar3d_0_laser, the
+# frame of every PointCloud2, 39 mm above lidar3d_0_link).  The driver starts through platform.extras.launch above.
 links:
   frame:
     - name: lidar3d_0_mount            # Clearpath appends _link
       parent: top_plate_rear_mount
-      # The arch's Onshape model puts the RS16's base at x 0.051, y 0.005, z 0.505 in top_plate_rear_mount (read off
-      # the mesh 2026-09-27; y ~ 0 is the arch's center line, as built).  Measured on the robot 2026-10-07: the RS16
-      # sits on a 10 mm 3D-printed spacer on the arch (owner) and leans forward. Phone inclinometer on the RS16's top
-      # against the top plate: pitch -7.50 vs +0.46 deg along, +1.235 vs +1.60 deg across -> pitch +8.0 deg (towards
-      # the arm), roll -0.37 deg; the lidar's own walls agree (fore/aft walls lean 8.1-9.5 deg, side walls
-      # -1.9..+0.4 deg). The floor plane was no reference: the RS16 sees floor only behind and to the left. Yaw 0 per
-      # R33 (2026-09-29): the RS16's 0 deg, opposite its cable outlet, points forward.
+      # The arch's Onshape model puts the RS16's base at (0.051, 0.005, 0.505); it sits on a 10 mm printed spacer and
+      # leans forward towards the arm, measured with an inclinometer against the top plate and matched by the walls
+      # it sees.  Yaw 0 (R33): the RS16's 0 deg, opposite its cable outlet, points forward.
       xyz: [0.051, 0.005, 0.515]       # the arch model's RS16 + the 10 mm spacer
       rpy: [-0.0065, 0.140, 0.0]       # roll -0.37 deg, pitch +8.0 deg
 #mounts:
@@ -299,13 +235,9 @@ manipulators:
       move_group:
         trajectory_execution:
           allowed_goal_duration_margin: 6.0 # allows slow gripper opening/closing
-        # Occupancy map monitor -- the generator writes ros_parameters into
-        # moveit.yaml itself.  octomap_frame is base_link because that is what
-        # move_group uses whatever stands here: Jazzy's PlanningSceneMonitor
-        # hands the occupancy map monitor the planning frame, and the parameter
-        # is read only without one (odom here, 2026-09-27: the updater still
-        # filtered into base_link).  The voxels ride along with the base, so
-        # plan_server clears the octomap after every drive.
+        # base_link, as move_group uses it whatever stands here: Jazzy's PlanningSceneMonitor hands the occupancy map
+        # monitor the planning frame and reads octomap_frame only without one.  The voxels ride along with the base,
+        # so the plan server clears the octomap after every drive.
         octomap_frame: base_link
         octomap_resolution: 0.025
         sensors:
@@ -313,46 +245,30 @@ manipulators:
         wrist_depth_camera:
           sensor_plugin: occupancy_map_monitor/PointCloudOctomapUpdater
           point_cloud_topic: /a200_0553/sensors/camera_0/octomap_points
-          # Same value as the feed's max_depth (husky_octomap_feed): the feed
-          # already cuts at 2.5 m, so a wider max_range here would never take effect.
-          # The driver's depth_module.clip_distance (3.0) stays wider on purpose -- it
-          # serves the other depth consumers, not the octomap.
+          # The feed's max_depth (husky_octomap_feed) already cuts at 2.5 m, so a wider max_range would not take
+          # effect.  The driver's depth_module.clip_distance (3.0) is wider on purpose: it serves the other consumers.
           max_range: 2.5
           point_subsample: 1
           padding_offset: 0.03
           padding_scale: 1.0
           max_update_rate: 5.0
           filtered_cloud_topic: ""
-        # Self-filter robustness (2026-07-29): the shape mask TF lookup to the
-        # cloud stamp intermittently missed the wheel frames (default wait
-        # 0.05 s) -> "Missing transform for shape cylinder", wheel points were
-        # inserted as obstacle voxels and EVERY plan from a chassis-facing pose
-        # failed with START_STATE_IN_COLLISION. A 0.3 s wait lets the TF buffer
-        # catch up; deep-merged next to cartesian_limits/joint_limits (the
-        # generator merge verified empirically).
+        # 0.3 s, not the default 0.05: the self filter's TF lookup missed the wheel frames, their points became
+        # obstacle voxels, and every plan from a chassis-facing pose failed with START_STATE_IN_COLLISION.  The
+        # generator deep-merges it next to cartesian_limits/joint_limits.
         robot_description_planning:
           shape_transform_cache_lookup_wait_time: 0.3
-          # Acceleration limit of the gripper driving joint. Without it the
-          # TOTG time parameterisation (AddTimeOptimalParameterization) fails for
-          # the gripper group. The generator deep-merges it next to the six arm
-          # joints here.
+          # The gripper's driving joint needs an acceleration limit, or the TOTG time parameterization
+          # (AddTimeOptimalParameterization) fails for the gripper group.  The generator merges it next to the arm's.
           joint_limits:
             rg6_finger_joint:
               has_velocity_limits: true
               max_velocity: 2.0
               has_acceleration_limits: true
               max_acceleration: 4.0
-        # GripperCommand controller for the OnRobot RG6. Clearpath does not know
-        # the RG6 -- Gripper.MODEL is a closed enum (franka_gripper,
-        # kinova_2f_lite, robotiq_2f_140, robotiq_2f_85), and a `gripper:` entry
-        # under arms would abort with a ValueError. But the generator writes a
-        # moveit_simple_controller_manager with the arm controller here on every
-        # boot, and our block is merged into it instead of replacing it.
-        # The action is served on the robot by rg6_grip_bridge, in the container
-        # mock by gripper_sim (both under the same name).
-        # ATTENTION: merge_dict EXTENDS lists, it does not replace them. So
-        # controller_names must NOT contain the arm controller the generator
-        # writes itself -- it would stand there twice.
+        # The RG6's GripperCommand controller, served by rg6_grip_bridge on the robot and gripper_sim on the mock plant:
+        # Clearpath's Gripper.MODEL enum has no RG6, and a `gripper:` entry under arms aborts with a ValueError.
+        # merge_dict EXTENDS lists, so controller_names must NOT repeat the arm controller the generator writes.
         moveit_simple_controller_manager:
           controller_names:
             - manipulators/rg6_gripper_controller
@@ -368,32 +284,20 @@ manipulators:
   arms:
     - model: universal_robots
       parent: top_plate_front_mount
-      # Measured 2026-09-01 against the real vehicle: the front-mount-to-arm-base
-      # offset reads 107 mm on the plate, not the 120 modeled. The arm bolts
-      # flat onto the plate, so z stays 0 here -- the ~31 mm the whole vehicle
-      # sits lower (tape measure ~330 mm vs. 363 modeled, tyre squish under the
-      # UR mass) is the RIDE HEIGHT and must not be hidden in this joint; it
-      # lives in patch_ride_height.
+      # The front mount to the arm base measures 107 mm on the plate, not the modeled 120.  z stays 0: the arm bolts
+      # flat onto the plate, and the ~31 mm the vehicle sits lower is the ride height, which patch_ride_height carries.
       xyz: [-0.107, 0.0, 0.0]
       rpy: [0.0, 0.0, 0.0]
       ur_type: ur5
       robot_ip: 192.168.131.40
       headless_mode: true
-      # This arm's factory calibration (DH offsets, tools/ur-calibrate.sh writes it), read straight out of the
-      # checkout like the recipe below. The UR xacro loads it whenever the description is expanded, so a missing
-      # file is no model at all, not a nominal one; the nominal values are
+      # This arm's factory calibration (DH offsets, written by tools/ur-calibrate.sh), read out of the checkout.  The
+      # UR xacro loads it on every expansion, so a missing file is no model at all; the nominal values are in
       # "$(find ur_description)/config/ur5/default_kinematics.yaml".
       kinematics_parameters_file: "/home/robot/husky/setup/config/ur5_a200_0553_calibration.yaml"
-      # RTDE input recipe without tool_digital_output_mask/tool_digital_output.
-      # The OnRobot URCap is an RTDE client itself and occupies these two input
-      # variables; RTDE allows only ONE writing client per input variable. With
-      # the standard recipe the ur_robot_driver fails during setup ("Variable
-      # 'tool_digital_output_mask' is currently controlled by another RTDE
-      # client"), ros2_control_node dies with exit -6 and all controller
-      # spawners run into "Failed to acquire lock".
-      # Consequence of this line: ROS can no longer set a tool DO or the tool
-      # voltage -- the tool I/O belongs to the URCap, the arm belongs to ROS.
-      # To go back to a tool-DO driver: remove the line AND disable the URCap.
+      # Without tool_digital_output_mask/tool_digital_output: the OnRobot URCap writes them, RTDE allows ONE writer
+      # per input, and with the standard recipe ros2_control_node dies at setup (exit -6).  So the tool I/O belongs to
+      # the URCap; a driver that sets a tool DO needs this line removed AND the URCap disabled.
       input_recipe_filename: "/home/robot/husky/setup/config/rtde_input_recipe_no_tool.txt"
       poses:
         - name: packed
@@ -407,12 +311,9 @@ manipulators:
             type: ur_controllers/GPIOController
         io_and_status_controller:
           tf_prefix: arm_0_
-        # Clearpath's template ships every tolerance at 0, and joint_trajectory_controller skips a check whose
-        # tolerance is 0: it reported success the moment the path ran out, at rest or not (R82). Measured 2026-11-11,
-        # 2 x 10 confirmed joint moves with and without a cube in the gripper: at rest 0.010-0.170 s after the result,
-        # 0.56-1.13 mrad off the goal. The values leave 10x and 3x of that. They hold for the container plants too, on
-        # purpose: a plant that does not reach the goal now says so (ManiSkill stood 0.076 rad off at "success",
-        # 2026-09-22).
+        # Clearpath ships every tolerance at 0, which joint_trajectory_controller skips: success came the moment the
+        # path ran out (R82).  The arm rests 0.010-0.170 s after the result, 0.56-1.13 mrad off the goal; the values
+        # leave 3x and 10x of that, and hold for the container plants too, so one that misses the goal says so.
         arm_0_joint_trajectory_controller:
           constraints:
             stopped_velocity_tolerance: 0.01
@@ -429,15 +330,9 @@ sensors:
       urdf_enabled: true
       launch_enabled: true
       parent: rg6_onrobot_rg6_base_link
-      # Hand-eye from the scene (2026-10-07): 14 views of a mug and a cube on the floor from 12 arm poses, among them
-      # the same views with the wrist turned +-0.8 rad; the one mount that makes them agree, fitted on all views'
-      # points. Against the design values [0.023, 0.0, 0.125] / [0.0, -1.5708, -3.14] it is 15 mm and 1.45 deg off;
-      # the mean gap between the views fell from 5.5 to 2.5 mm, and a fit on either half of the views gave the same
-      # mount (1.38 deg, 14-15 mm across) and closed the other half's gap as well as the full fit. Near -90 deg of
-      # pitch roll and yaw trade against each other: the odd-looking pair is the design's turn plus 1.45 deg.
-      # The 15 mm are the 3D-printed L bracket between the RG6 and the camera, which hangs on its upright by the
-      # camera's rear screws 15.5 mm off the RG6's face (husky_extras_description tools/rg6.urdf.xacro draws it); the
-      # design values sit the camera on the RG6's face.
+      # Hand-eye fitted from the scene, the mount that makes views from many arm poses agree: 15 mm and 1.45 deg off
+      # the design; the 15 mm are the printed L bracket between RG6 and camera (husky_extras_description's
+      # tools/rg6.urdf.xacro).  Near -90 deg of pitch, roll and yaw trade: the odd-looking pair is the design's turn.
       xyz: [0.037, 0.003, 0.1306]
       rpy: [2.8928, -1.5456, 0.2491]
       ros_parameters:
@@ -448,15 +343,9 @@ sensors:
           enable_color: true
           rgb_camera.color_profile: 640,480,30
           enable_depth: true
-          # 30 fps requires TWO things (both fulfilled, details in
-          # docs/hrl-real-perception-plan.md):
-          #  1. the D435 on USB 3.2 (on USB 2, 15 fps is the limit at 640x480).
-          #  2. robot AND offboard workstation on the 5 GHz band (HAWAX5): on the
-          #     2.4 GHz band color@30 + depth@30 (~4.5 MB/s) saturate the radio
-          #     channel -- measured: 8.7/s at the client + 5.5 s of standing lag
-          #     in the foxglove send buffer. Check the band after a reboot
-          #     (netplan re-renders HAWAX and HAWAX5 with equal priority)!
-          # The resolution stays 640x480 (the HSV detector gates are tuned to it).
+          # 30 fps needs the D435 on USB 3.2 (USB 2 caps 640x480 at 15) and robot and workstation on the 5 GHz band
+          # (HAWAX5): color and depth at 30 saturate 2.4 GHz.  netplan ranks HAWAX and HAWAX5 equal, so check the band
+          # after a reboot.  640x480: the HSV detector gates are tuned to it.
           depth_module.depth_profile: 640,480,30
           align_depth.enable: true
           pointcloud.enable: true
@@ -469,7 +358,7 @@ sensors:
       xyz: [0.0, 0.0, 0.0]
       # The UM7 is mounted on its side: at rest it reads gravity on -y (0.01, -10.06, -0.04 m/s^2), and in a turn its
       # -y follows the wheels' yaw rate (correlation -0.95; x +0.50, z +0.37) -- so -y is the base's up axis, and a
-      # roll of -90 deg puts it there for the EKF's yaw rate (2026-11-23).  Which of its x/z points ahead is unmeasured.
+      # roll of -90 deg puts it there for the EKF's yaw rate.  Which of its x/z points ahead is unmeasured.
       rpy: [-1.5708, 0.0, 0.0]
       ros_parameters:
         um7_driver:

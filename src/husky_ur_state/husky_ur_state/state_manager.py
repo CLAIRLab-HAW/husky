@@ -1,46 +1,14 @@
 #!/usr/bin/env python3
 """Thin adapter onto the official 'robot_state_helper' (ur_robot_driver).
 
-This node is an *adapter*: it keeps the familiar std_srvs/Trigger API (prepare / recover / ensure_ready / power_off)
-and the node name 'ur_state_manager', so that existing callers keep running unchanged, and delegates the work to the
-SetMode action of the robot_state_helper.
+It keeps the std_srvs/Trigger API (prepare / recover / ensure_ready / power_off) and the node name 'ur_state_manager'
+for its callers and delegates to the helper's SetMode action, which powers on, releases the brakes, unlocks a protective
+stop, restarts safety and (re)starts ExternalControl itself.  An E-stop is only reported, never released by software.
 
-What robot_state_helper does itself and is NOT rebuilt here: power_on ─▶ brake_release ─▶ RUNNING,
-unlock_protective_stop on PROTECTIVE_STOP, restart_safety on VIOLATION/FAULT, (re)starting ExternalControl.  An E-stop
-is only reported, never released by software.
-
-The only ingredient robot_state_helper does NOT know about: the CB3 requirement to wait >=5 s after a protective stop
-before unlock_protective_stop is accepted. It unlocks immediately ─▶ on the CB3 that can fail.  That is why
-'recover'/'ensure_ready' read the safety_mode beforehand and wait briefly if needed, BEFORE the SetMode goal goes out.
-
-Four ingredients against the restart / first-power-up traps (a200-0553):
-
-* VERIFICATION + RETRY: on the FIRST brake release after a longer period
-  without power, the CB3 frequently throws a protective stop or FAULT out of
-  its own start-up procedure, BEFORE ROS streams anything; the second attempt
-  gets through reliably.  robot_state_helper notices none of this -- its goal
-  reports success as soon as RUNNING is reached and play/resend has been sent,
-  and the p-stop falls into the gap in between.  That is why this adapter
-  checks for itself after every SetMode (RUNNING + safety NORMAL/REDUCED +
-  ExternalControl running) and repeats the bring-up (bringup_attempts,
-  default 3).
-* HELPER PRIMING: robot_state_helper subscribes to robot_mode/safety_mode
-  BEST_EFFORT+VOLATILE; the GPIOController publishes TRANSIENT_LOCAL and only
-  ON CHANGE.  After a restart of this service alone the helper stays blind
-  ("Robot mode is unknown") and rejects every goal -- nobody republishes,
-  after all.  Before every goal this adapter publishes the current state read
-  via the dashboard ONCE onto the same topics.
-* CONTROLLER RELEASE before the mode cycle: after a manipulators restart the
-  trajectory controller is active, but its hold target dates from BEFORE the
-  power-up.  If ExternalControl starts with that stale hold value, the driver
-  streams straight there ─▶ position jump.  A release before the bring-up +
-  a fresh activation afterwards closes the gap.
-* LATCHED QoS + DASHBOARD FALLBACK: robot_program_running arrives
-  TRANSIENT_LOCAL and only on change ─▶ the subscription here is likewise.
-  Under rmw_zenoh the latched value nevertheless does NOT reliably reach late
-  joiners ─▶ as long as the topic has delivered nothing, the dashboard server
-  steps in.  Without both, pre-check, verification and auto recovery would be
-  blind after every adapter restart.
+What the helper does not cover, the adapter adds (a200-0553): the CB3's wait of >=5 s after a protective stop before an
+unlock, verification + retry after every SetMode against the CB3's brake-release p-stop (``_bringup``), priming the
+helper's mode topics (``_prime_state_helper``), a controller release before the mode cycle
+(``_release_command_controllers``) and a dashboard fallback for the latched program status. All names are parameters.
 
 Mapping of the Trigger services onto SetMode goals:
   ~/prepare       [idempotent] SetMode{RUNNING, stop_program=false, play_program=true}
@@ -50,8 +18,6 @@ Mapping of the Trigger services onto SetMode goals:
   ~/recover       [pstop-wait] SetMode{RUNNING, stop_program=true, play_program=true}
   ~/ensure_ready  like recover
   ~/power_off     SetMode{POWER_OFF, stop_program=true, play_program=false}
-
-All names are parameters (the defaults fit the a200-0553).
 """
 
 import threading
@@ -129,11 +95,9 @@ class StateManager(Node):
         # io_and_status_controller: supplies robot_program_running (is ExternalControl active?) for the idempotent
         # prepare pre-check.
         io_status_ns = self.declare_parameter("io_status_ns", "io_and_status_controller").value.rstrip("/")
-        # controller_mode_manager: after a successful prepare/recover the trajectory mode is activated as well.  A
-        # power_off stops the ExternalControl program ─▶ the driver reports its command interfaces as unavailable ─▶
-        # ros2_control MUST deactivate every controller that claims them.  On the way back up ros2_control does NOT
-        # activate it again by itself: without this step the arm stays powered and connected, but every MoveIt
-        # execution fails -- without the error message pointing at the inactive controller.
+        # controller_mode_manager: a successful prepare/recover activates the trajectory mode too.  A power_off makes
+        # ros2_control deactivate the controller, and nothing reactivates it: every MoveIt execution would fail
+        # without the error pointing at the inactive controller.
         mode_manager_ns = self.declare_parameter("mode_manager_ns", "ur_controller_mode_manager").value.rstrip("/")
         self.trajectory_mode = self.declare_parameter("trajectory_mode", "trajectory").value
         self.ensure_trajectory_mode = bool(self.declare_parameter("ensure_trajectory_mode", True).value)
@@ -146,7 +110,7 @@ class StateManager(Node):
         # After a "successful" SetMode: this is how long it may take until the arm is REALLY ready (RUNNING + safety
         # NORMAL/REDUCED + ExternalControl running). A protective stop/FAULT aborts the wait immediately.
         self.verify_ready_timeout = float(self.declare_parameter("verify_ready_timeout", 20.0).value)
-        # Bring-up attempts in total. The CB3 brake-release p-stop (module docstring) empirically always heals on the
+        # Bring-up attempts in total. The CB3 brake-release p-stop (``_bringup``) empirically always heals on the
         # second attempt; 3 leaves room for a FAULT (restart_safety) in between.
         self.bringup_attempts = int(self.declare_parameter("bringup_attempts", 3).value)
         # Deactivate the command controllers (JTC & co.) before every mode cycle.
@@ -171,24 +135,21 @@ class StateManager(Node):
         )
         self.cli_release = self.create_client(Trigger, f"{mode_manager_ns}/release", callback_group=self.cbg)
 
-        # Priming publishers (module docstring): a one-off publication of the current state onto the GPIOController
-        # topics, so that the BEST_EFFORT/VOLATILE subscriber in the robot_state_helper does not stay blind after a
-        # (partial) restart. Deliberately VOLATILE: NOTHING may latch that later lands as a stale sample with a late
-        # joiner - the GPIOController remains the owner of the topics.
+        # Priming publishers (``_prime_state_helper``).  Deliberately VOLATILE: nothing may latch that later lands as a
+        # stale sample with a late joiner - the GPIOController remains the owner of the topics.
         self.pub_robot_mode = self.create_publisher(RobotMode, f"{io_status_ns}/robot_mode", 1)
         self.pub_safety_mode = self.create_publisher(SafetyMode, f"{io_status_ns}/safety_mode", 1)
 
-        # ExternalControl status (True = the ROS program is running) for the idempotent prepare pre-check and the
-        # bring-up verification. The GPIOController publishes TRANSIENT_LOCAL and ONLY on change ─▶ the subscription is
-        # TRANSIENT_LOCAL as well, otherwise the value stays None after an adapter restart until the program changes
-        # the next time (pre-check and watcher blind).
+        # ExternalControl status for the prepare pre-check and the bring-up verification.  The GPIOController publishes
+        # TRANSIENT_LOCAL and only on change, so the subscription is TRANSIENT_LOCAL too; otherwise the value stays None
+        # after an adapter restart until the program changes (pre-check and watcher blind).
         self._program_running = None
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(
             Bool, f"{io_status_ns}/robot_program_running", self._on_program_running, latched, callback_group=self.cbg
         )
 
-        # ---- Own services (unchanged from the old API) -----------------
+        # ---- Own services -------------------------------------------------
         self._lock = threading.Lock()  # never two processes at the same time
         self.create_service(Trigger, "~/prepare", self._srv_prepare, callback_group=self.cbg)
         self.create_service(Trigger, "~/recover", self._srv_recover, callback_group=self.cbg)
@@ -196,14 +157,8 @@ class StateManager(Node):
         self.create_service(Trigger, "~/power_off", self._srv_power_off, callback_group=self.cbg)
 
         # ---- auto-recovery watcher (arm powered up late) -------------------
-        # If the UR is powered only AFTER the boot, ExternalControl does not
-        # start (teach pendant "Paused", arm without feedback).  This watcher
-        # recognizes "powered, but ExternalControl off" and calls recover on
-        # its own.  recover uses stop_program=True (clean restart ─▶ the driver
-        # syncs command=actual ─▶ NO position jump, unlike a bare prepare/play,
-        # which continues the paused state with a stale command).  The gripper
-        # is not affected: it hangs off the OnRobot URCap, not off the tool
-        # connector.  auto_recover=false switches the automation off.
+        # A UR powered after the boot leaves ExternalControl "Paused"; the watcher calls recover, whose stop_program
+        # syncs command=actual where a bare play resumes with a stale command and jumps (gripper: URCap, unaffected).
         self.auto_recover = bool(self.declare_parameter("auto_recover", True).value)
         self.auto_recover_period = float(self.declare_parameter("auto_recover_period", 5.0).value)
         # this many consecutive "needs recovery" observations before acting (debounces boot/prepare transitions in
@@ -322,11 +277,13 @@ class StateManager(Node):
             )
 
     def _prime_state_helper(self):
-        """Make the robot_state_helper 'seeing' before every goal (module docstring).
+        """Make the robot_state_helper 'seeing' before every goal.
 
-        Read the current state via the dashboard and publish it ONCE onto the robot_mode/safety_mode topics. Without
-        that, after a restart of this service (without a driver restart) the helper rejects every goal, because it has
-        missed the latched values of the GPIOController and nobody republishes."""
+        The helper subscribes to robot_mode/safety_mode BEST_EFFORT+VOLATILE, while the GPIOController publishes
+        TRANSIENT_LOCAL and only on change. So read the current state via the dashboard and publish it ONCE onto those
+        topics. Without that, after a restart of this service (without a driver restart) the helper stays blind
+        ("Robot mode is unknown") and rejects every goal, because it has missed the latched values and nobody
+        republishes."""
         robot_mode = self._get_robot_mode()
         safety = self._get_safety_mode()
         if robot_mode is None and safety is None:
@@ -416,7 +373,7 @@ class StateManager(Node):
         BEFORE the power-up (brakes closed). If ExternalControl starts with that stale hold value, the driver streams
         straight there ─▶ position jump / following error. A release here + a fresh activation in
         _ensure_trajectory_mode AFTER the bring-up closes the gap. Never fatal: without the mode manager the bring-up
-        runs as before."""
+        runs without the release."""
         if not self.release_before_power_cycle:
             return
         if not self.cli_release.wait_for_service(timeout_sec=self.service_timeout):
@@ -430,8 +387,7 @@ class StateManager(Node):
             self.get_logger().warn("controller release: timeout - continuing.")
             return
         res = fut.result()
-        # Two call sites: rclpy fixes a call site's severity at its first call and raises on another (plan-server's
-        # arm_ops died on exactly that, 2026-09-29).
+        # A call site per severity: rclpy fixes a call site's severity at its first call and raises on another.
         if res.success:
             self.get_logger().info(f"controller release before the mode cycle: {res.message}")
         else:
@@ -441,7 +397,7 @@ class StateManager(Node):
         """After a 'successful' SetMode, check whether the arm is REALLY ready.
 
         robot_state_helper reports success as soon as RUNNING is reached and play/resend has been sent - a protective
-        stop that falls DURING the bring-up (CB3 brake release, module docstring) slips through that gap.  This is
+        stop that falls DURING the bring-up (CB3 brake release, ``_bringup``) slips through that gap.  This is
         the polling around ``readiness.classify_ready``: a p-stop/FAULT/VIOLATION aborts the wait at once (a retry
         heals it, so there is nothing to gain from waiting the timeout out), an E-stop aborts for good.
         ─▶ (ok, detail, retryable)."""
@@ -456,11 +412,15 @@ class StateManager(Node):
         """Bring-up with verification + retry (the core of prepare/recover).
 
         One attempt: [CB3 p-stop wait] ─▶ controller release ─▶ SetMode(RUNNING)
-        ─▶ verification. The CB3 brake-release p-stop of the first attempt
-        (module docstring) is thus healed INSIDE a single Trigger call, instead
-        of leaving the caller a false success (or a half-dead arm). From the
-        second attempt on, always stop_program=True (clean program restart, UR's
-        recommendation after every stop)."""
+        ─▶ verification. On the FIRST brake release after a longer period
+        without power, the CB3 frequently throws a protective stop or FAULT out
+        of its own start-up procedure, BEFORE ROS streams anything; the second
+        attempt gets through reliably. robot_state_helper notices none of this:
+        its goal reports success as soon as RUNNING is reached and play/resend
+        has been sent. The p-stop is thus healed INSIDE a single Trigger call,
+        instead of leaving the caller a false success (or a half-dead arm). From
+        the second attempt on, always stop_program=True (clean program restart,
+        UR's recommendation after every stop)."""
         attempts = max(1, self.bringup_attempts)
         msg = ""
         for attempt in range(1, attempts + 1):

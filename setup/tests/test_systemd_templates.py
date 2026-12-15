@@ -51,7 +51,7 @@ def test_render_substitutes_values_verbatim(tmp_path):
     template.write_text("User=@REAL_USER@\nExecStart=@BIN@ @BIN@\n")
     result = render(template, REAL_USER="robot", BIN="/usr/local/bin/a&b")
     assert result.returncode == 0, result.stderr
-    # Neither literal quotes (the first draft wrote User="robot") nor bash 5.2's & for the match.
+    # Neither literal quotes (User="robot") nor bash 5.2's & for the match.
     assert result.stdout == "User=robot\nExecStart=/usr/local/bin/a&b /usr/local/bin/a&b\n"
 
 

@@ -17,11 +17,8 @@
 #   6. power the arm down              (ur_state_manager/power_off) - ONLY with
 #                                       --power-off-arm
 #
-# NOTHING is started and nothing is shut down - the platform services must
-# already be running (boot services from husky/setup). The arm stays
-# powered and in trajectory mode at the end, so it is ready for MoveIt;
-# --power-off-arm de-energises it instead, so the arm stands in the target pose
-# on its brakes and has to be prepared again before the next movement.
+# NOTHING is started or shut down: the platform boot services from husky/setup must already run. The arm ends powered
+# and in trajectory mode, ready for MoveIt; --power-off-arm leaves it on its brakes, to be prepared again before moving.
 #
 # The arm moves widely and fast -> there is a confirmation before the travel
 # (skippable with -y / --yes).
@@ -119,10 +116,8 @@ warn() { printf '\033[1;33m[wakeup]\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31m[wakeup]\033[0m %s\n' "$*" >&2; exit 1; }
 
 # ---------------------------------------------------------------------------
-# ROS environment
+# ROS environment: /etc/clearpath/setup.bash first (its ROS_DOMAIN_ID and zenoh RMW), `set +u` for its unbound vars.
 # ---------------------------------------------------------------------------
-# /etc/clearpath/setup.bash first: it sets ROS_DOMAIN_ID and the zenoh RMW, without which ros2 calls hang outside the
-# robot's graph. ROS setup scripts touch unbound variables, hence `set +u` while sourcing.
 if [ -f /etc/clearpath/setup.bash ]; then
   # shellcheck disable=SC1091
   set +u; source /etc/clearpath/setup.bash; set -u

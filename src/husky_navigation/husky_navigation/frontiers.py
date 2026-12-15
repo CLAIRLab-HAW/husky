@@ -1,30 +1,18 @@
 """The map's frontiers -- where known free space meets unknown -- for an explorer to drive to.
 
-slam_toolbox's map grows wherever the robot looks; what it has not seen yet is ``-1``.  A frontier is a free cell
-with an unknown neighbor, and the cells that touch each other form one; a frontier shorter than ``MIN_SIZE_M`` is
-noise along a wall, not a way on.
+A frontier is a connected run of free cells with an unknown (``-1``) neighbor; one shorter than ``MIN_SIZE_M`` is noise
+along a wall.  The frontier itself is a poor goal, mostly a scan shadow beside the furniture that casts it, so each
+goes out with a **viewpoint**: the nearest free cell clear of obstacles and the unknown, within ``VIEW_RANGE_M`` and in
+line of sight, from which the RS16 maps past it (without one, the frontier is left out).  Whether the base fits there,
+the explorer asks the costmap (``cost``, ``plan``).
 
-The frontier itself is a poor goal: in a furnished room most frontiers are the scan shadows behind furniture, and
-their cells stand right beside the obstacle that casts them -- on the a200-0553 33 of 37 frontier points answered
-``inscribed`` and none was driven to (2026-11-23).  Each frontier therefore goes out with a **viewpoint**: the free
-cell nearest it that keeps ``CLEAR_OF_OCCUPIED_M`` from every obstacle and ``CLEAR_OF_UNKNOWN_M`` from the unknown,
-within ``VIEW_RANGE_M`` and with a clear line of sight to it -- the RS16 sees all round, and from there it maps past
-the frontier.  A frontier without one is left out.  Whether the base fits at the viewpoint is still the costmap's
-question, asked by the explorer (``cost``, ``plan``) before it drives.
-
-Published as JSON on ``frontiers_topic()`` (std_msgs/String, the text the SDK's transport carries), on every map and
-again every second, since a late subscriber gets nothing old::
+Published largest first as JSON on ``frontiers_topic()`` (std_msgs/String), on every map and again every second, since
+a late subscriber gets nothing old; ``x``/``y`` the viewpoint, ``fx``/``fy`` the frontier's cell nearest its centroid::
 
     {"frame": "map", "stamp_s": 1795.2, "frontiers": [{"x": 0.6, "y": -0.1, "fx": 1.2, "fy": -0.4, "size_m": 1.35}]}
 
-``x``/``y`` the viewpoint, ``fx``/``fy`` the frontier's own cell nearest its centroid.
-
-largest first.  Checked and not taken: explore_lite (m-explore-ros2) finds frontiers and drives Nav2 to them itself
--- past the plan server, its arm interlock and the explorer's look around -- and is not packaged for Jazzy in the
-robot's snapshot (2026-11-23).
-
-The core (:func:`find_frontiers`) is ROS-free (numpy); :func:`main` is the node, started with slam_toolbox by
-``launch/navigation.launch.py``.
+Not taken: explore_lite (m-explore-ros2) drives Nav2 itself, past the plan server and its arm interlock, and has no
+Jazzy package in the robot's snapshot.  :func:`find_frontiers` is ROS-free; navigation.launch.py runs :func:`main`.
 """
 
 from __future__ import annotations

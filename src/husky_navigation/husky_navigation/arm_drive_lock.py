@@ -1,16 +1,13 @@
 """Lock autonomous driving while the arm is out of a drive pose.
 
-Nav2's footprint covers the base and the arm in ``forward`` -- the gripper 0.82 m ahead of base_link, the front edge
-at 0.87 m (nav2_params.yaml) -- or folded in ``packed`` (x 0.01..0.34 m); every other pose puts the arm where Nav2
-does not know it is, and the base would carry it into whatever stands there.  This node compares the arm's joints
-with those two poses, read from robot.yaml (their source, which wakeup.sh and the robot profile read as well), and
-publishes ``arm_drive_lock_topic()`` -- ``true`` while the arm stands outside both.
+Nav2's footprint covers the base and the arm in ``forward`` (gripper 0.82 m ahead of base_link, front edge 0.87 m,
+nav2_params.yaml) or folded in ``packed`` (x 0.01..0.34 m), and no other pose.  This node compares the arm's joints
+with those poses from robot.yaml and publishes ``arm_drive_lock_topic()``, ``true`` while the arm is outside both.
 
-twist_mux holds it as the lock ``arm_out`` (robot.yaml, priority 5): above Nav2's ``external`` input (1), below the
-interactive marker (8), the joystick (10) and the RC (12) -- a person can still drive the base, the autonomy cannot.
-The lock is fail-safe twice: the node says ``true`` when the joint states fall silent, and twist_mux counts a lock
-that stops arriving (timeout 0.5 s) as locked.  The plan server reads the same topic and refuses a drive on
-/motion/nav_cmd with ``precondition_failed``, naming the reason.
+twist_mux holds it as the lock ``arm_out`` (robot.yaml): above Nav2's ``external`` input, below the interactive marker,
+joystick and RC -- a person can still drive the base, the autonomy cannot.  It is fail-safe twice: the node says
+``true`` when the joint states fall silent, and twist_mux counts a lock that stops arriving as locked.  The plan server
+refuses a drive on /motion/nav_cmd by the same topic, with ``precondition_failed``.
 
 The core (:class:`ArmDriveLock`) is ROS-free; :func:`main` is the node, started from robot.yaml's
 platform.extras.launch by ``launch/arm_drive_lock.launch.py``.
@@ -23,7 +20,7 @@ from dataclasses import dataclass, field
 from math import isfinite
 from pathlib import Path
 
-#: The poses the base may drive in: the ones inside Nav2's footprint (UR5 FK against TF, 2026-11-23).  ``tuck`` puts
+#: The poses the base may drive in: the ones inside Nav2's footprint (UR5 FK against TF).  ``tuck`` puts
 #: the gripper 0.71 m ahead and fits too, but the owner keeps it out of driving.
 DRIVE_POSES = ("forward", "packed")
 #: How far a joint may stand from a drive pose and still count as in it [rad]: a MoveIt goal ends within ~0.01.

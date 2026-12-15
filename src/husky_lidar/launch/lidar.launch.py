@@ -15,8 +15,7 @@ it, the RS16, whose recording the container replays.  ``pcap:=`` is rslidar_sdk'
 nothing.  On the robot Clearpath's clearpath-platform-extras service starts this, through husky_bringup, with
 robot.yaml's ``lidar_model``.  Driver and filter respawn: that service's unit carries no Restart=.
 
-Every name comes from husky_lidar.wiring -- none of them is stated a second time here
-(tests/test_lidar_launch_restates_no_wiring.py).
+Every name comes from husky_lidar.wiring, none is stated here (tests/test_lidar_launch_restates_no_wiring.py).
 """
 
 from launch import LaunchDescription

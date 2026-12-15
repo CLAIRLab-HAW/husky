@@ -50,8 +50,8 @@ def test_a_missing_tool_names_what_is_lost(tmp_path, capsys):
 
 
 def test_it_passes_the_extra_arguments_through(tmp_path, capsys):
-    """``rg6-moveit-patch`` is the one of the three that takes an argument (``--setup-path``); dropping it would
-    send the patcher at the wrong tree and it would report success on nothing."""
+    """``rg6-moveit-patch`` takes an argument (``--setup-path``); dropping it would send the patcher at the wrong
+    tree and it would report success on nothing."""
     tool = _tool(tmp_path, "import sys; print(' '.join(sys.argv[1:]))\n")
     boot.run_root_tool("rg6", tool, args=("--setup-path", "/etc/clearpath"), missing="unused.")
     assert "--setup-path /etc/clearpath" in capsys.readouterr().out

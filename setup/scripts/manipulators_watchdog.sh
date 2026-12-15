@@ -1,29 +1,16 @@
 #!/usr/bin/env bash
-# Watchdog: detects "arm reachable, but the PC-side motion link
-# (ur_robot_driver) NOT connected". The health signal is the
-# joint_state_broadcaster stream on .../manipulators/joint_states - it publishes
-# ONLY when the ros2_control HW interface is activated and reads real arm joints.
-# robot_program_running alone is NOT enough as "connected": that is the
-# controller-side external control status (via dashboard/RTDE) and stays 'true'
-# even when the PC-side motion link is dead - e.g. a stuck reconnect after a
-# clearpath-robot.service restart with the arm already powered (the old external
-# control instance holds the reverse socket, the new HW activation fails, the JSC
-# stays inactive -> topic silent -> the arm goes flat in RViz). It thereby covers
-# TWO cases:
-#   (a) cold start with a late-powered arm: HW activation failed once (the arm was
-#       unpowered), ros2_control does not retry it -> JSC silent.
-#   (b) service restart with the arm already powered: the new HW activation fails
-#       (socket collision with the old instance) -> JSC silent.
-# Recovery: restart the driver (clearpath-manipulators.service) + restart external
-# control (resend_robot_program). The arm is NOT powered automatically (no
-# power_on/brake_release) - powering is an operator decision (it protects
-# maintenance/end of day); with the arm at POWER_OFF no recovery runs (no driver
-# loop against an unpowered arm). Protective/safety stops (safety_mode != NORMAL)
-# are NOT auto-cleared (they stay manual) - the resend is skipped.
+# Watchdog: detects "arm reachable, but the PC-side motion link (ur_robot_driver) NOT connected". The health signal is
+# the joint_state_broadcaster (JSC) stream on .../manipulators/joint_states: it publishes ONLY while the ros2_control HW
+# interface is active. robot_program_running is not enough: it is the controller-side status and stays 'true' while the
+# PC-side link is dead (the JSC is silent, the arm goes flat in RViz). Two cases leave the JSC silent:
+#   (a) cold start with a late-powered arm: HW activation failed once, and ros2_control does not retry it.
+#   (b) service restart with the arm already powered: the new HW activation fails, because the previous external
+#       control instance still holds the reverse socket.
+# Recovery: restart clearpath-manipulators.service and resend_robot_program. It never powers the arm (no power_on or
+# brake_release: an operator decision), runs nothing at POWER_OFF and never clears a protective or safety stop.
 # Invocation: manipulators-watchdog.sh <ROBOT_IP> <TOPIC> <RUN_USER> <RUN_HOME>
-#   TOPIC = .../io_and_status_controller/robot_program_running (the namespace is
-#   derived from it; dashboard + resend services and the JSC topic sit under the
-#   same NS).
+#   TOPIC = .../io_and_status_controller/robot_program_running; the namespace of the dashboard, the resend service
+#   and the JSC topic is derived from it.
 set -uo pipefail
 
 ROBOT_IP="${1:?ROBOT_IP missing}"
@@ -51,16 +38,16 @@ RPR_TIMEOUT="${WD_RPR_TIMEOUT:-6}"      # s: wait for the latched value
 RESEND_STATE="/run/manipulators-watchdog.resend"
 RESEND_COOLDOWN="${WD_RESEND_COOLDOWN:-60}"  # s: do not spam at the timer rate
 
-# Run a ROS command as RUN_USER in the same graph. Every ros2 call runs under `timeout -k 5`: the ros2 CLI (rmw_zenoh
-# 0.2.10, ros2cli 0.32.12) ignores timeout's SIGTERM, a `timeout 3` ran 97.9 s (robot, 2026-09-29), and a watchdog
-# stuck in its health check never restarted the UR driver that had died at boot.
+# Run a ROS command as RUN_USER in the same graph. Every ros2 call runs under `timeout -k 5`: the ros2 CLI under
+# rmw_zenoh ignores timeout's SIGTERM (a `timeout 3` ran 97.9 s), and a watchdog stuck in its health check never
+# restarts a UR driver that died at boot.
 ros_cmd() { sudo -u "$RUN_USER" env HOME="$RUN_HOME" bash -lc "source /etc/clearpath/setup.bash && $*"; }
 
 # --- helpers: mode/safety query and trigger calls (all via the dashboard) ---
 robot_mode() { ros_cmd "timeout -k 5 10 ros2 service call '${DASH_NS}/get_robot_mode' ur_dashboard_msgs/srv/GetRobotMode" 2>&1 | grep -oE 'Robotmode: [A-Z_]+' | head -1; }
 safety_mode() { ros_cmd "timeout -k 5 10 ros2 service call '${DASH_NS}/get_safety_mode' ur_dashboard_msgs/srv/GetSafetyMode" 2>&1 | grep -oE 'Safetymode: [A-Z_]+' | head -1; }
-# An empty answer is "unknown", not a mode: under load the dashboard client answers late or not at all (R86,
-# 2026-11-06, the router at 92 % CPU), and right after 3a it is still starting. Three tries, then empty.
+# An empty answer is "unknown", not a mode: under load the dashboard client answers late or not at all (R86, an
+# overloaded Zenoh router), and right after 3a it is still starting. So it retries before it gives up empty.
 known_mode() {  # $1 = robot_mode | safety_mode
     local m="" _
     for _ in 1 2 3; do m="$("$1")"; [ -n "$m" ] && break; sleep 3; done
@@ -73,16 +60,9 @@ call_trigger() {  # $1 service path, $2 timeout(s); 0 = success=True
 
 
 
-# --- re-ignite external control (case: RTDE reads, but the motion link is gone) ---
-# The JSC already streams as soon as the control box is on - RTDE reading works
-# independently of external control. If the arm is powered ONLY AFTER the HW
-# activation (typically: the app calls prepare), the external control program sent
-# once went nowhere and ros2_control does not repeat it: reading ok, writing dead,
-# the arm does not move. The JSC health check does NOT see that - only the
-# conjunction "JSC streams AND robot_program_running" is trustworthy. The reaction
-# here is deliberately MINIMAL: only resend_robot_program, no driver restart, no
-# powering. Gate: only when the operator has already brought the arm to RUNNING and
-# no safety fault is pending.
+# --- re-ignite external control: the JSC streams, but an arm powered after the HW activation never got the external
+# control program, and ros2_control does not resend it (reading ok, writing dead). Deliberately minimal: only
+# resend_robot_program, only with the arm RUNNING and the safety mode NORMAL, never a driver restart or powering.
 ensure_external_control() {
     ros_cmd "timeout -k 5 ${RPR_TIMEOUT} ros2 topic echo --once --qos-durability transient_local '${RPR_TOPIC}'" 2>/dev/null \
         | grep -q 'data: true' && return 0
@@ -128,21 +108,15 @@ if ! ping -c1 -W1 "$ROBOT_IP" >/dev/null 2>&1; then
     exit 0
 fi
 
-# 2) Health check: is the PC-side motion link alive? The signal is the JSC stream
-#    on .../manipulators/joint_states (real arm joints, available only when the
-#    ros2_control HW interface is activated). robot_program_running (true/false) is
-#    NOT a sufficient signal (controller side, stays true with a dead PC-side motion
-#    link). The grace timeout is generous: after a manipulators restart the JSC
-#    takes up to ~15s -> only >JS_TIMEOUT without a message means really dead.
+# 2) Health check: is the PC-side motion link alive (the JSC stream, see the header)? The grace timeout is generous:
+#    after a manipulators restart the JSC takes up to ~15 s, so only >JS_TIMEOUT without a message means dead.
 if ros_cmd "timeout -k 5 ${JS_TIMEOUT} ros2 topic echo --once '${JS_TOPIC}'" >/dev/null 2>&1; then
     ensure_external_control    # the JSC read path is ok - but is the write path up too?
     exit 0
 fi
-# Fallback: the arm joints can also arrive on the platform bus - namely when the
-# stock patch move_arm_joint_states (clearpath-custom-setup.py step 3) no longer
-# takes effect after an apt update. Without this branch the watchdog would read
-# silence on a PERFECTLY HEALTHY robot and restart the driver permanently at the
-# cooldown rate. The health signal is "arm joints arrive" - on whichever bus.
+# Fallback: the arm joints arrive on the platform bus when the patch move_arm_joint_states (boot_patches.py step 3)
+# misses after an apt update. Without this branch the watchdog reads silence on a healthy robot and restarts the
+# driver at the cooldown rate; the health signal is "arm joints arrive", on whichever bus.
 if ros_cmd "timeout -k 5 ${JS_TIMEOUT} ros2 topic echo --once '${PLATFORM_JS_TOPIC}'" 2>/dev/null \
      | grep -q 'arm_0_shoulder_pan_joint'; then
     log "WARN: arm joints arrive on ${PLATFORM_JS_TOPIC} instead of ${JS_TOPIC} -> the stock patch move_arm_joint_states does NOT take effect (apt update?). The motion link is HEALTHY, no recovery. Check: journalctl -t clearpath-custom-setup -b"
@@ -171,15 +145,12 @@ if [ "$(systemctl is-active "$DASH_SVC" 2>/dev/null)" != "active" ]; then
     sleep 3
 fi
 
-# 3b) Arm switched off on purpose? NO auto recovery and NO auto powering - the
-#     watchdog NEVER powers the arm itself (operator decision; it protects
-#     maintenance/end of day). It additionally prevents an endless driver restart
-#     against an unpowered arm (the HW activation fails anyway -> the JSC would
-#     stay silent -> loop).
+# 3b) Arm switched off on purpose? No recovery and no powering (an operator decision that protects maintenance and the
+#     end of the day); a driver restart against an unpowered arm would fail its HW activation and loop.
 rm_mode="$(known_mode robot_mode)"
 if [ -z "$rm_mode" ]; then
-    # 2026-11-06 16:45: a restart while the dashboard was silent came up against the same overloaded router and
-    # failed (`Unable to connect to a Zenoh router`, spawner exit 1), leaving neither dashboard nor controllers.
+    # A restart while the dashboard is silent meets the same overloaded router and fails (`Unable to connect to a
+    # Zenoh router`), leaving neither dashboard nor controllers.
     log "the dashboard does not answer (robot mode unknown) -> no driver restart, it would fail the same way." \
         "The next run after the cooldown checks again."
     exit 0
@@ -189,12 +160,9 @@ if [ "$rm_mode" = "Robotmode: POWER_OFF" ]; then
     exit 0
 fi
 
-# 3c) Restart the driver (blocking). With the SIGINT stop drop-in on
-#     clearpath-manipulators.service (see below, WD_MANIP_DROPIN) the old
-#     ros2_control_node dies cleanly (the reverse socket is closed in an orderly
-#     way) instead of ignoring SIGTERM for up to 90s -> the new controller manager
-#     starts against a free socket. TimeoutStartSec of the watchdog service (300s)
-#     covers a slow stop plus the recovery.
+# 3c) Restart the driver (blocking). The SIGINT stop drop-in (clearpath-manipulators.service.d/override.conf.in) lets
+#     the running ros2_control_node close the reverse socket in order, so the new controller manager finds it free;
+#     the watchdog service's TimeoutStartSec covers a slow stop plus the recovery.
 if [ "$DRY_RUN" = "1" ]; then
     log "DRY_RUN=1 -> would have restarted ${SERVICE} now + resent external control. No intervention."
     exit 0
@@ -214,13 +182,9 @@ if [ "$sm" != "Safetymode: NORMAL" ]; then
     exit 0
 fi
 
-# 3e) Restart external control directly (resend_robot_program) - with retries,
-#     because the new manipulators CM needs a few seconds until
-#     io_and_status_controller is active, and service discovery can be sluggish
-#     under rmw_zenoh. A direct call instead of a ros2-service-list poll (the
-#     latter is unreliable under rmw_zenoh). If the ur_state_manager runs along,
-#     its auto_recover resets in parallel; a double resend is idempotent (the
-#     program already runs -> success without effect).
+# 3e) Resend the external control program, with retries: io_and_status_controller needs a few seconds, and service
+#     discovery under rmw_zenoh is sluggish (a `ros2 service list` poll is unreliable there). A double resend from the
+#     ur_state_manager's auto_recover is harmless: the program already runs, success without effect.
 sent=""
 for attempt in 1 2 3 4 5 6; do
     if call_trigger "${RESEND_SVC}" 20; then
@@ -235,10 +199,8 @@ if [ -z "$sent" ]; then
     exit 0
 fi
 
-# 3f) Verify success: the JSC streams again (real arm joints). More reliable than
-#     rpr, because it confirms the PC-side motion link directly (not only the
-#     controller-side program). Short - the resend started external control, the
-#     JSC becomes active quickly.
+# 3f) Verify success: the JSC streams again. More reliable than robot_program_running, because it confirms the PC-side
+#     motion link, not only the controller-side program.
 ok=""
 for _ in $(seq 1 "${RPR_WAIT}"); do
     if ros_cmd "timeout -k 5 6 ros2 topic echo --once '${JS_TOPIC}'" >/dev/null 2>&1; then

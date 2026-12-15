@@ -1,17 +1,14 @@
 """Is the UR5 in service, and if not: retry or give up?
 
-Three decisions that ``state_manager`` makes over and over, lifted out of the node so that they can be walked through
-without an arm.  Their input is always the same triple -- robot mode, safety mode, ExternalControl status -- and each
-of the three signals may be ``None``: the dashboard did not answer, or the latched topic never reached this late
-joiner.  ``None`` is not a fourth value to guess at, it means "not known", and the decisions below all fall to the
-safe side on it.
+The decisions ``state_manager`` makes over and over, lifted out of the node so that they can be walked through without
+an arm.  Their input is always the triple robot mode, safety mode, ExternalControl status, and each may be ``None``
+(the dashboard did not answer, or the latched topic never reached this late joiner): "not known", on which every
+decision below falls to the safe side.
 
-The modes arrive as NAMES (``"RUNNING"``, ``"PROTECTIVE_STOP"``), not as the ``ur_dashboard_msgs`` integers.  Two
-reasons: this module then needs no ROS at all -- ``ur_dashboard_msgs`` is installed on the robot and in none of the
-offboard images -- and the constants keep exactly one source, the ``ROBOT_MODE_NAMES``/``SAFETY_MODE_NAMES`` tables
-in ``state_manager``, which are built from the message package itself.  A mode the tables do not know maps to
-``"UNKNOWN(n)"`` and is therefore in none of the tuples below, which is the correct answer for a value nobody
-recognises.
+The modes arrive as NAMES (``"RUNNING"``), not as the ``ur_dashboard_msgs`` integers: this module then needs no ROS
+(``ur_dashboard_msgs`` is installed on the robot and in none of the offboard images), and the constants keep one
+source, the name tables in ``state_manager``.  A mode the tables do not know maps to ``"UNKNOWN(n)"`` and is in none
+of the tuples below, the correct answer for a value nobody recognizes.
 """
 
 from __future__ import annotations
@@ -31,7 +28,7 @@ GOOD_SAFETY = ("NORMAL", "REDUCED")
 TERMINAL_SAFETY = ("SYSTEM_EMERGENCY_STOP", "ROBOT_EMERGENCY_STOP")
 
 #: Safety modes that a fresh bring-up heals.  The CB3 throws these out of its own brake release, before ROS streams
-#: anything -- see the module docstring of ``state_manager``.
+#: anything -- see ``StateManager._bringup``.
 RETRYABLE_SAFETY = ("PROTECTIVE_STOP", "VIOLATION", "FAULT")
 
 
@@ -59,7 +56,7 @@ def needs_recover(robot_mode: str | None, program_running: bool | None) -> bool:
     ``BACKDRIVE``, where a restart would happen under somebody's hands.
 
     ``program_running is None`` means the topic said nothing and the dashboard fallback failed too; that is not a
-    licence to act on the real arm, so the answer is ``False``.
+    license to act on the real arm, so the answer is ``False``.
     """
     if program_running is not False:
         return False
@@ -69,8 +66,8 @@ def needs_recover(robot_mode: str | None, program_running: bool | None) -> bool:
 def is_ready(robot_mode: str | None, safety: str | None, program_running: bool | None) -> bool:
     """Is the arm in service: RUNNING, safety fine, ExternalControl running?
 
-    Used twice: as the idempotence check of ``prepare`` (already in service -> no ``robot_state_helper`` needed) and
-    as the success condition of the bring-up verification.  One predicate, so the two can not drift apart.
+    The idempotence check of ``prepare`` (already in service -> no ``robot_state_helper`` needed) and the success
+    condition of the bring-up verification share this one predicate, so they can not drift apart.
     """
     return robot_mode == "RUNNING" and safety in GOOD_SAFETY and program_running is True
 

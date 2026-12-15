@@ -12,30 +12,11 @@ and starts the controller mode manager (a200-0553).
 The base set (joint_state_broadcaster, arm_0_joint_trajectory_controller, io_and_status_controller) is spawned by
 Clearpath from robot.yaml and is NOT touched here.
 
-WHY ONE WRAPPER INSTEAD OF SEVEN PARALLEL spawner NODES
--------------------------------------------------------
-Reproduced three times on 2026-07-29: a 'systemctl restart
-clearpath-custom-ur-state-manager' against an **already populated** arm CM made
-the spawners load the ur_controllers controllers AGAIN -- the ros2_control_node
-died with SIGSEGV in libur_controllers.so during the lifecycle transition, and
-the arm CM was dead afterwards (list_controllers without an answer).  On a
-restart of clearpath-manipulators this does NOT happen: there the CM is fresh
-and empty, the spawners load for the first time -- and that works even with an
-unpowered arm.
-
-So the difference is the **re-spawning of already loaded** controllers, not the power state. (Gating on the hardware
-state does not help: the component reports 'label=active' even at POWER_OFF -- 'active' only means "the driver reads
-via RTDE".)
-
-Hence: first ask the CM's list_controllers service, then spawn only the missing ones. If everything is already there,
-nothing happens -- the restart becomes a no-op instead of a crash. Sequential rather than parallel, so that the query
-does not collide with our own spawns.
-
-The query is a plain 'ros2 service call', NOT 'ros2 control list_controllers': ros2controlcli is deliberately absent
-on the robot and stays out (owner decision 2026-10-05: installing it once broke the stack; apt-history shows it
-removed together with ros2-control). With the CLI the wait loop ran its 60 x 2 s against "invalid choice:
-'control'" and the loader died with exit 1 on every boot -- measured on 2026-10-05, start 10:45:56, death 10:47:56
-(R68). The spawner is part of controller_manager and needs no CLI.
+One wrapper, not a spawner node per controller: re-spawning an **already loaded** ur_controllers controller kills the
+arm CM (SIGSEGV in libur_controllers.so), whatever the power state; gating on the hardware state does not help, it
+reports 'active' even at POWER_OFF.  So the wrapper asks the CM's list_controllers first and spawns only the missing
+ones, one after the other so the query does not collide with its own spawns; a restart then becomes a no-op.
+The query is a plain 'ros2 service call', not 'ros2 control': ros2controlcli is absent on the robot and stays out (R68).
 """
 
 from launch import LaunchDescription

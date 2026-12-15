@@ -1,27 +1,12 @@
 [Unit]
 Description=Robot-wide joint_states bus: arm + gripper relay onto platform/joint_states
-# Needs the source topics: wheels (clearpath-platform) + arm
-# (clearpath-manipulators) + gripper (clearpath-custom-rg6-grip-bridge.service). The gripper source is
-# the bridge. An After= on a name that does not exist orders against nothing:
-# systemd carries it without complaint, and the ordering this is about would be
-# gone unnoticed.
-# PartOf: the relay (the custom gripper_control node joint_state_relay) does NOT
-# resubscribe reliably under rmw_zenoh when the source publishes anew after a restart -> without restarting along, the rg6
-# joints drop out of the TF feed and the gripper TF goes flat. That is why the
-# unit also hangs off the bridge: a mere bridge restart is exactly that case.
-# The arm relay is unaffected (the arm JSC goes straight into
-# manipulators/joint_states).
+# Needs the source topics: wheels (clearpath-platform), arm (clearpath-manipulators) and gripper (the bridge). An
+# After= on a unit name that does not exist orders against nothing, and systemd carries it without complaint.
 After=clearpath-platform.service clearpath-manipulators.service clearpath-custom-rg6-grip-bridge.service
 Wants=clearpath-platform.service
-# Restart along against BOTH roots (robot + manipulators): PartOf propagates
-# stop/restart only one hop and only on a DIRECT job. A stack restart via
-# 'systemctl restart clearpath-robot' starts clearpath-manipulators only
-# indirectly -> without PartOf=clearpath-robot the rg6 joint relay
-# would not restart along -> the gripper TF goes flat. Stopping clearpath-robot
-# stops it too.
-# clearpath-custom-rg6-grip-bridge.service is in the list because the bridge is the gripper source and
-# restarts on its own (Restart=on-failure, or by hand) -- without this entry the
-# relay survives the change but does not resubscribe.
+# The relay (gripper_control's joint_state_relay) does not resubscribe under rmw_zenoh when a source restarts, and the
+# gripper TF goes flat. PartOf reaches only one hop on a direct job, hence both roots (clearpath-robot only restarts
+# clearpath-manipulators indirectly) and the bridge, which also restarts on its own.
 PartOf=clearpath-robot.service clearpath-manipulators.service clearpath-custom-rg6-grip-bridge.service
 
 [Service]

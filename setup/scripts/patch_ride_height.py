@@ -8,9 +8,9 @@ robot.yaml has no lever for the ground reference, so the package xacro is patche
 idempotently, with a ``.bak``.  How the value was measured is in ``setup/CHANGELOG.md``.
 
 Invocations:
-  Robot:    from boot_patches.py (per boot, before clearpath-robot-generate)
-  Offboard: offboard entrypoint.sh, before the generate_* runs
-  Manual:   ride-height-patch --dry-run
+    Robot:    from boot_patches.py (per boot, before clearpath-robot-generate)
+    Offboard: offboard entrypoint.sh, before the generate_* runs
+    Manual:   ride-height-patch --dry-run
 
 Self-contained, needs only python3 (no ROS, no PyYAML): the robot and the offboard image each run a copy of this file.
 """

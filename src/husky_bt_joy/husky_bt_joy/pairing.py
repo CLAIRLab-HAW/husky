@@ -1,26 +1,13 @@
 """bt_joy_pairing: lets a phone pair with the robot as its Bluetooth joystick, and nothing else.
 
-Echo for Android offers an HID gamepad whose reports land on the same ``joy_linux`` indices as the robot's pad (R62).
-What it cannot do on its own is get past BlueZ: the a200 has no screen, so a pairing request waits for an agent that
-never answers. This node is that agent, and it is a narrow one:
-
-* **Pairing only inside a window.** ``bt_joy/open_pairing`` (``std_srvs/Trigger``) makes the adapter discoverable and
-  pairable for ``window_s`` seconds and answers with the adapter's address as flat JSON, so the app can bond to it
-  without a scan. Outside the window the adapter is not pairable at all -- a robot open to pairing at all times would
-  take a keyboard from anyone in range, and a gamepad that drives the base. The window is the gate that holds: with a
-  ``NoInputNoOutput`` agent the kernel accepts a Just Works pairing without asking it (a200-0553, 2026-09-29: the
-  phone paired, the agent heard nothing).
-* **Only HID gets through.** ``AuthorizeService`` accepts the HID profile from a paired device, marks it ``Trusted`` so
-  its later connections need no agent, and rejects every other service (audio, OBEX, networking).
-* **The phone drives through a teleop of its own.** Clearpath's ``joy_node`` reads one device, the Xbox pad
-  (``/dev/input/xbox_pad``, robot.yaml). So this node starts a second ``joy_node`` on ``/dev/input/bt_joy`` -- the
-  udev name the installer gives a Bluetooth joystick other than a PS4 pad -- and a second ``teleop_twist_joy`` onto
-  the same ``joy_teleop/cmd_vel``, both with the generated ``teleop_joy.yaml``'s parameters. ``teleop_twist_joy``
-  publishes only while its deadman is held, so the two pads do not fight: whoever holds the deadman drives, and
-  twist_mux stops the base 0.5 s after the last command.
-
-``python3-dbus`` and ``python3-gi`` come with Ubuntu 24.04 on the robot (system snapshot); the node runs as the robot
-user, which the installer's D-Bus policy lets talk to ``org.bluez``.
+Echo for Android offers an HID gamepad on the same ``joy_linux`` indices as the robot's pad (R62), but the a200 has no
+screen, so a pairing request waits for an agent that never answers.  This node is that agent, and a narrow one: the
+adapter is pairable only inside the window ``bt_joy/open_pairing`` opens for ``window_s`` seconds -- the gate that
+holds, since the kernel accepts a Just Works pairing without asking a ``NoInputNoOutput`` agent -- and
+``AuthorizeService`` lets only HID from a paired device through.  The phone drives through a ``joy_node`` on
+``/dev/input/bt_joy`` and a ``teleop_twist_joy`` of its own onto ``joy_teleop/cmd_vel``; a teleop publishes only while
+its deadman is held, so the two pads do not fight.  The node runs as the robot user, whom the installer's D-Bus policy
+lets talk to ``org.bluez``.
 
 Invocation (robot.yaml's platform.extras.launch starts it through this package's ``bt_joy.launch.py``)::
 
@@ -166,7 +153,8 @@ def main(argv: list[str] | None = None) -> int:
     manager.RegisterAgent(AGENT_PATH, "NoInputNoOutput")
     manager.RequestDefaultAgent(AGENT_PATH)
     # BlueZ makes the adapter pairable as soon as an agent registers (main.conf AlwaysPairable=false); closed until
-    # someone asks for a window, so a pairing attempt from outside never even reaches the agent.
+    # someone asks for a window, so a pairing attempt from outside never even reaches the agent.  Always pairable, the
+    # robot would take a keyboard from anyone in range, and a gamepad that drives the base.
     adapter.Set("org.bluez.Adapter1", "Pairable", dbus.Boolean(False))
 
     def open_pairing(request, response):

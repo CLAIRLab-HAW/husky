@@ -1,9 +1,8 @@
 """Mock and robot drive the SAME driver -- that is the whole point.
 
-On 2026-08-19 the gripper demonstrated what happens when mock and real diverge: the container delivered no finger
-joint at all to the twin, and it did so silently, because there was no E2E test for the gripper.  Here the
-non-divergence therefore becomes the test condition: everything except the packet source has to be byte for byte the
-same in both cases.
+When mock and real diverge, nothing says so: a container can deliver no finger joint at all to the twin, and only an
+E2E test would notice.  Here the non-divergence therefore becomes the test condition: everything except the packet
+source has to be byte for byte the same in both cases.
 
 Needs neither ROS nor Docker.
 """

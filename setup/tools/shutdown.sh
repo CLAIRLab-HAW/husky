@@ -38,10 +38,8 @@ NS="${CLEARPATH_NS:-a200_0553}"
 ARM_TIME="${SHUTDOWN_ARM_TIME:-10.0}"
 GOAL_TIMEOUT="${SHUTDOWN_GOAL_TIMEOUT:-60}"
 
-# Pose "packed" from husky/setup/config/robot.yaml (canonical UR order:
-# shoulder_pan, shoulder_lift, elbow, wrist_1, wrist_2, wrist_3). Keep in sync
-# here when robot.yaml changes (or use the generate_semantic_description path
-# and drive by MoveIt group state).
+# Pose "packed" from husky/setup/config/robot.yaml, in canonical UR order (shoulder_pan, shoulder_lift, elbow,
+# wrist_1, wrist_2, wrist_3). Keep it in sync when robot.yaml changes.
 PACKED_JOINTS=(
   -0.000695530568258107
   -3.1283000151263636
@@ -89,10 +87,8 @@ die()  { printf '\033[1;31m[shutdown]\033[0m %s\n' "$*" >&2; exit 1; }
 run() { log "$*"; "$@"; }
 
 # ---------------------------------------------------------------------------
-# ROS environment
+# ROS environment: /etc/clearpath/setup.bash first (its ROS_DOMAIN_ID and zenoh RMW), `set +u` for its unbound vars.
 # ---------------------------------------------------------------------------
-# /etc/clearpath/setup.bash first: it sets ROS_DOMAIN_ID and the zenoh RMW, without which ros2 calls hang outside the
-# robot's graph. ROS setup scripts touch unbound variables, hence `set +u` while sourcing.
 if [ -f /etc/clearpath/setup.bash ]; then
   # shellcheck disable=SC1091
   set +u; source /etc/clearpath/setup.bash; set -u

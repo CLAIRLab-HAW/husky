@@ -47,8 +47,8 @@ def _absolute(topic: str) -> str:
 # docking_server is added later, it belongs in this list.
 CMD_VEL_PUBLISHERS = ("controller_server", "behavior_server")
 
-# The same trap a second time: ``odom_topic`` likewise applies per node.  On 2026-08-22 it was right in the
-# bt_navigator and on the Nav2 default "odom" in the controller_server -- a topic nobody publishes to.
+# The same trap a second time: ``odom_topic`` likewise applies per node, and a node left out reads the Nav2 default
+# "odom" -- a topic nobody publishes to.
 ODOM_CONSUMERS = ("controller_server", "bt_navigator")
 
 # The EKF source, not the raw one from the wheel controller: the EKF also supplies the TF odom ─▶ base_link, so pose
@@ -73,11 +73,10 @@ def test_every_odom_consumer_reads_the_ekf(params, node):
 
 @pytest.mark.parametrize("node", CMD_VEL_PUBLISHERS)
 def test_every_cmd_vel_publisher_is_stamped(params, node):
-    """On 2026-08-22 exactly this was wrong, and nothing reported it.
+    """A node left on Twist breaks the drive, and nothing reports it.
 
-    /a200_0553/cmd_vel carried both types: controller_server TwistStamped, behavior_server three times Twist (one per
-    behaviour).  It was noticed through a Foxglove warning, not through this suite -- without a lidar the costmap has
-    no obstacles, so in the mock a recovery never triggers, and the dead path was never travelled.
+    /a200_0553/cmd_vel then carries both types, one Twist per behavior of the behavior_server.  No other test here
+    would notice: without a lidar the costmap has no obstacles, so in the mock a recovery never triggers.
     """
     assert _node(params, node)["enable_stamped_cmd_vel"] is True, (
         f"{node} publishes geometry_msgs/Twist, but twist_mux subscribes only "
@@ -139,7 +138,7 @@ def test_both_costmaps_see_the_lidars_points_up_to_above_the_arm(params):
 
 def test_a_mark_the_lidar_no_longer_sees_decays(params):
     """The RS16's 16 rings seldom pass through an old mark, so only decay clears most of them: 0.8 % of the global
-    costmap was free after some driving with a voxel layer that kept its marks (2026-09-27)."""
+    costmap was free after some driving with a voxel layer that kept its marks."""
     for name in ("local_costmap", "global_costmap"):
         layer = params[name][name]["ros__parameters"]["obstacle_layer"]
         assert layer["decay_model"] == 0 and 0.0 < layer["voxel_decay"] <= 30.0

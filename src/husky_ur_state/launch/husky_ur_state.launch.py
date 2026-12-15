@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Starts the arm state management for the a200-0553.
 
-Three nodes:
+The nodes:
   * dashboard_client (ur_robot_driver)   - dashboard services (TCP 29999). In the
     headless setup Clearpath does not bring it along; robot_state_helper needs
     restart_safety/play from it, the adapter needs get_safety_mode. Default:
@@ -84,12 +84,9 @@ def generate_launch_description():
                 description="arm_controllers.launch.py (extra controller + mode manager). Deliberately here and not in "
                 "its own systemd unit: same workspace, same user, same dependencies and identical lifecycle.",
             ),
-            # The watcher of the state_manager.  These three have to be DECLARED here and handed to the node below,
-            # otherwise `ros2 launch ... auto_recover:=false` is swallowed without a word and the node keeps its own
-            # default (True).  Measured on 2026-08-27 at the robot: the unit starts with `auto_recover:=false`, and
-            # `ros2 param get .../ur_state_manager auto_recover` still answered `True` -- six seconds after a bare
-            # `dashboard_client/power_on` the watcher took the arm from IDLE to RUNNING, released the brakes and
-            # started ExternalControl.  Nobody had asked for that.
+            # The watcher of the state_manager.  These have to be DECLARED here and handed to the node below, otherwise
+            # `ros2 launch ... auto_recover:=false` is swallowed without a word and the node keeps its default (True):
+            # after a bare `dashboard_client/power_on` the watcher then releases the brakes and starts ExternalControl.
             DeclareLaunchArgument(
                 "auto_recover",
                 default_value="true",
@@ -106,11 +103,9 @@ def generate_launch_description():
                 default_value="2",
                 description="This many consistent 'must recover' observations before the watcher acts.",
             ),
-            # Extra controllers + mode manager. NOT doable via robot.yaml: Clearpath's spawn loop
-            # (clearpath_manipulators/launch/control.launch.py) spawns every control.yaml node whose NAME contains
-            # 'controller' -- and always ACTIVE. The broadcasters (…_broadcaster) would therefore never be loaded, the
-            # command controllers on the other hand active and in collision with the arm_0_joint_trajectory_controller.
-            # Hence a spawner launch of our own.
+            # Extra controllers + mode manager, NOT via robot.yaml: Clearpath's spawn loop (clearpath_manipulators'
+            # control.launch.py) spawns every control.yaml node whose NAME contains 'controller', always ACTIVE, so the
+            # broadcasters would never load and the command controllers would collide with the trajectory controller.
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(
                     PathJoinSubstitution([FindPackageShare("husky_ur_state"), "launch", "arm_controllers.launch.py"])
@@ -129,12 +124,8 @@ def generate_launch_description():
                 condition=IfCondition(start_dashboard_client),
                 parameters=[{"robot_ip": robot_ip}],
             ),
-            # The official mode/safety recovery. Has to run in the manipulators namespace
-            # so that its relative clients dashboard_client/* and io_and_status_controller/*
-            # as well as the *_mode topics resolve. headless_mode ─▶ ExternalControl via
-            # resend_robot_program instead of the dashboard play.
-            #
-            # Respawns after 2 s, sooner than the rest: ur_robot_driver's RobotStateHelper aborts (SIGABRT) when two
+            # The official mode/safety recovery, in the manipulators namespace so its relative clients and the *_mode
+            # topics resolve.  Respawns after 2 s, sooner than the rest: the RobotStateHelper aborts (SIGABRT) when two
             # SetMode goals overlap, and without it the set_mode action is gone for every later prepare/recover.
             Node(
                 package="ur_robot_driver",

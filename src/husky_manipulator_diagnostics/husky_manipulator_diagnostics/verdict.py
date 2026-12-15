@@ -5,11 +5,9 @@ from collections import namedtuple
 
 OK, WARN, ERROR, STALE = 0, 1, 2, 3
 
-# "INACTIVE" (out of service, grey in Cockpit) is NOT a diagnostic_msgs level -- the standard only knows
-# OK/WARN/ERROR/STALE.  An own byte value would confuse the max() rollups of the aggregator and every foreign consumer
-# (rqt_robot_monitor).  Hence the convention: the level stays OK (nothing is broken, after all) plus the value
-# 'display=inactive'.  Consumers that do not know the convention see "OK" with a plain-text message ("arm switched off")
-# -- so nothing wrong; Cockpit paints it grey.
+# "INACTIVE" (out of service, grey in Cockpit) is NOT a diagnostic_msgs level, and a byte value of our own would confuse
+# the aggregator's max() rollups and every other consumer (rqt_robot_monitor).  So the level stays OK plus the value
+# 'display=inactive': a consumer that does not know it sees "OK" with a plain-text message, Cockpit paints it grey.
 DISPLAY_KEY = "display"
 DISPLAY_INACTIVE = "inactive"
 

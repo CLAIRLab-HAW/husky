@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Switches the arm controllers per use case (UR5 on the a200-0553).
 
-Idea (see the architecture): ONE controller_manager hosts all controllers; the command controllers (which claim the
-same command interfaces and therefore exclude one another) mostly lie INACTIVE and are activated at runtime via
-switch_controller. This node offers one std_srvs/Trigger service per "mode"; a call activates the target controller and
-deactivates the other command controllers that are currently active.
+ONE controller_manager hosts all controllers.  The command controllers claim the same command interfaces and exclude
+one another, so they mostly lie INACTIVE; a std_srvs/Trigger service per "mode" activates the target controller and
+deactivates the other active ones.  Broadcasters are NOT in that exclusive group and stay active untouched.
 
 Example modes (defaults, overridable by parameter):
   trajectory        ─▶ arm_0_joint_trajectory_controller   (default; MoveIt/trajectories)
@@ -17,9 +16,6 @@ Services (in the node namespace, <robot namespace>/manipulators/ur_controller_mo
   ~/mode/<name>   (std_srvs/Trigger)  ─▶ switch into this mode
   ~/release       (std_srvs/Trigger)  ─▶ deactivate all command controllers (arm free)
   ~/active        (std_srvs/Trigger)  ─▶ report the currently active command controller(s)
-
-Broadcasters (joint_state_broadcaster, io_and_status_controller, ft/tcp/speed_scaling) are NOT part of the exclusive
-group and stay active untouched.
 
 Precondition: the named controllers are loaded in the controller_manager (active OR inactive) - see
 arm_controllers.launch.py / config/extra_controllers.yaml.

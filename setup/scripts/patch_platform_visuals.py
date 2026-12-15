@@ -9,9 +9,9 @@ robot.yaml reaches none of these literals, so the macros are patched after apt a
 idempotently, with a ``.bak``; an anchor that stops matching is reported, never guessed.
 
 Invocations:
-  Robot:    from boot_patches.py (per boot, before clearpath-robot-generate)
-  Offboard: offboard entrypoint.sh, before the generate_* runs
-  Manual:   platform-visuals-patch --dry-run
+    Robot:    from boot_patches.py (per boot, before clearpath-robot-generate)
+    Offboard: offboard entrypoint.sh, before the generate_* runs
+    Manual:   platform-visuals-patch --dry-run
 
 Self-contained, needs only python3 (no ROS, no PyYAML): the robot and the offboard image each run a copy of this file.
 """

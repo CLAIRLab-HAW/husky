@@ -46,10 +46,9 @@ SAFETY_ESTOP = {6, 7}
 # and tool connector supplied.
 ARM_POWERED_MODES = {4, 5, 6, 7}  # POWER_ON, IDLE, BACKDRIVE, RUNNING
 
-# POWER_OFF is an OPERATOR DECISION, not an error: the arm was switched off on purpose (maintenance/end of day).
-# Everything that follows from it -- no external control, no trustworthy joint values, an unpowered gripper -- is then
-# as expected and is reported as "out of service" (grey), not as a warning.  The manipulators watchdog behaves the same
-# way: at POWER_OFF no recovery runs.
+# POWER_OFF is an OPERATOR DECISION, not an error.  What follows from it -- no external control, no trustworthy joint
+# values, an unpowered gripper -- is reported as "out of service" (grey), not as a warning, just as the manipulators
+# watchdog runs no recovery at POWER_OFF.
 ARM_OFF_MODE = 3  # POWER_OFF
 
 

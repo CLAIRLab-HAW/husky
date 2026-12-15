@@ -1,9 +1,8 @@
 """Find where the robot stands in the stored map from one scan, and tell AMCL.
 
-AMCL starts at the pose its parameters name -- the map's origin -- and corrects only while the robot moves.  A robot
-that stands elsewhere at the start stays localized wrong: on the a200-0553 on 2026-11-23, after a stack restart
-had stopped the SLAM that would have handed its pose over, AMCL held (0, 0, 0) while the robot stood at
-(0.14, 0.18, 6.7 deg); 28 % of the scan lay on the map's walls there, 96 % at the right pose.
+AMCL starts at the pose its parameters name -- the map's origin -- and corrects only while the robot moves, so a robot
+that stands elsewhere at the start stays localized wrong, for instance after a stack restart has stopped the SLAM that
+would have handed its pose over.
 
 The search scores a pose by the share of scan points that land on an occupied cell or within ``HIT_RADIUS_M`` of
 one, around AMCL's pose, coarse then fine.  A pose is published as ``initialpose`` only when it clears ``MIN_FIT``
@@ -24,7 +23,7 @@ import numpy as np
 #: How near a wall a scan point may land and still count as on it [m]: two cells at the maps' 5 cm, the RS16's noise
 #: and the map's own blur.
 HIT_RADIUS_M = 0.10
-#: The fit a published pose must reach: 96 % at the right pose, 28 % at a wrong one on the a200-0553 (2026-11-23).
+#: The fit a published pose must reach: 96 % at the right pose, 28 % at a wrong one, measured on the a200-0553.
 MIN_FIT = 0.60
 #: How much better than AMCL's own pose a correction must fit -- a few percent are noise, not a better pose.
 MIN_GAIN = 0.10

@@ -4,8 +4,7 @@ There is nothing to execute here -- the package is data -- so what the tests gua
 what a move breaks:
 
 * an XML comment cannot contain ``--``, and a file that is not well-formed takes the WHOLE stack down with it
-  (``mock`` dies in ``_process_urdf``, ``move_group`` never comes up).  That has happened once already, in
-  ``onrobot-rg6`` on 2026-08-30, and it stayed invisible until an image rebuild;
+  (``mock`` dies in ``_process_urdf``, ``move_group`` never comes up), and it stays invisible until an image rebuild;
 * every ``package://`` URI has to name the package that actually ships the file, otherwise RViz and the
   foxglove_bridge draw a robot with holes in it and nothing errors;
 * ``robot.yaml`` (``setup/``) addresses this file by ABSOLUTE path and lists the workspaces it is installed from.
@@ -87,7 +86,7 @@ def test_the_platform_keeps_the_links_the_stack_addresses_by_name(extras_text):
 
 
 def test_the_platform_carries_no_aruco_marker(extras_text):
-    """The marker was never surveyed (its frame and offset were placed); it left the model rather than mislead."""
+    """An ArUco marker needs a surveyed frame and offset; one merely placed would mislead, so the model carries none."""
     assert "aruco" not in extras_text.lower()
 
 

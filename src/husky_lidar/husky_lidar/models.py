@@ -42,11 +42,9 @@ class LidarModel:
     range_min_m: float
 
 
-#: The RS-LiDAR-16: 16 rings from -15° to +15°, 2° apart, the full turn, 10 revolutions a second, a 0.2 m blind zone
-#: (datasheet).  The rings are this unit's own: the vertical calibration its DIFOP packets carry (``pitch_cali``, read
-#: 2026-10-09 out of data/recordings/rs16_labor.pcap) lies within 0.003° of the nominal angles.  Elevations fitted to
-#: the points disagree by up to 0.27° near the sensor, and that is not the beams: rs_driver casts each return from the
-#: lens center, 38 mm ahead of the axis and 11 mm beside it.
+#: The RS-LiDAR-16 (datasheet): rings from -15° to +15°, 2° apart, the full turn, 10 revolutions a second, 0.2 m blind
+#: zone; this unit's DIFOP calibration (``pitch_cali``) lies within 0.003° of them.  Fitted elevations differ by up to
+#: 0.27° near the sensor, not the beams: rs_driver casts each return from the lens center, 38 mm ahead, 11 mm aside.
 RS16 = LidarModel(
     name="rs16",
     driver="rslidar",
@@ -57,12 +55,9 @@ RS16 = LidarModel(
     range_min_m=0.2,
 )
 
-#: The Blickfeld Qb2, a MEMS scanner: 90° × 50° (datasheet 51204-ETR-v2.2), boresight along its frame's +y -- the
-#: driver hands on the device's own coordinates, x right, y ahead, z up, so the azimuths are 45°..135°.  The 80 lines
-#: are the driver's default pattern (``scanlines_up`` 40 + ``scanlines_down`` 40, ``include/qb2_ros2_type.h``, v2.1.0),
-#: cast evenly over the 50°: the device's pattern is eye-shaped, narrower at the left and right edges, which this
-#: leaves out.  ASSUMED, not read off the lab's unit (R88): its frame rate (1-50 Hz by pattern; 10 Hz here) and the
-#: 1 m blind zone, the datasheet's typical application range.
+#: The Blickfeld Qb2, a MEMS scanner: 90° × 50° (datasheet 51204-ETR-v2.2), boresight along +y (device frame: x right,
+#: y ahead, z up), so azimuths 45°..135°; the driver's default pattern (``scanlines_up``/``_down``, 40 each), spread
+#: evenly where the device's is eye-shaped.  ASSUMED, not read off the lab's unit (R88): 10 Hz of 1-50, 1 m blind zone.
 QB2 = LidarModel(
     name="qb2",
     driver="blickfeld_qb2",
@@ -80,7 +75,7 @@ MODELS = {model.name: model for model in (RS16, QB2)}
 DEFAULT_MODEL = RS16.name
 
 #: What a simulator makes of any model: 0.4° a shot rather than the RS16's 0.2° (14 400 raycasts, 21 ms a sweep in
-#: ManiSkill, 2026-09-27), and 30 m rather than 150 -- no room in a simulated house is larger.
+#: ManiSkill), and 30 m rather than 150 -- no room in a simulated house is larger.
 SIM_AZIMUTH_STEP_DEG = 0.4
 SIM_RANGE_MAX_M = 30.0
 

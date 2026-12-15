@@ -4,8 +4,8 @@ robot.yaml's ``platform.extras.launch`` names this file with ``namespace``; Clea
 service runs it.  The node keeps its own name, ``/octomap_feed``, outside the robot's namespace -- ``robot:octomap``
 sets its ``enabled`` under that name -- so its camera is named absolute, under the robot's namespace.
 
-No restart along with the camera: after ``systemctl restart clearpath-sensors`` the feed resubscribed on its own and
-was back at 5 Hz within 12 s (2026-11-11, R89).  It respawns because that service's unit carries no Restart=.
+No restart along with the camera: after ``systemctl restart clearpath-sensors`` the feed resubscribes on its own, back
+at 5 Hz within 12 s (R89).  It respawns because that service's unit carries no Restart=.
 """
 
 from launch import LaunchDescription

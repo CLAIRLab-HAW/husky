@@ -1,44 +1,29 @@
-"""manipulator_diagnostics: feed UR5 + OnRobot RG6 into the Clearpath
-diagnostics pipeline as ``diagnostic_msgs``.
+"""manipulator_diagnostics: feed UR5 + OnRobot RG6 into the Clearpath diagnostics pipeline as ``diagnostic_msgs``.
 
-Why this is needed
-------------------
-The ``diagnostic_aggregator`` subscribes to ``<ns>/diagnostics`` and fans the
-result out to ``<ns>/diagnostics_agg`` -- the topic the Cockpit extension
-reads over the foxglove_bridge.  The manipulator is missing from that chain
-entirely:
+The ``diagnostic_aggregator`` fans ``<ns>/diagnostics`` out to ``<ns>/diagnostics_agg``, which the Cockpit extension
+reads over the foxglove_bridge, and the manipulator is missing from that chain: ``clearpath_generator_common``
+generates no arm or gripper analyzers, the arm's ``controller_manager`` publishes into the manipulators namespace, the
+``ur_robot_driver`` reports its modes as ``ur_dashboard_msgs``, and the RG6 state comes as JSON on ``rg6/bridge_state``.
+This node translates all of that into ``diagnostic_msgs/DiagnosticArray``; with the analyzer block the boot patcher
+(``clearpath-custom-setup.py``) writes into ``diagnostic_aggregator.yaml``, the manipulator shows in every consumer.
 
-* ``clearpath_generator_common`` only generates analyzers for platform (power,
-  e-stop, drive) and sensors -- arm and gripper do not appear in the generator.
-* The ``controller_manager`` of the arm publishes its diagnostics into the
-  *manipulators* namespace (``<ns>/manipulators/diagnostics``), so NOT
-  onto the topic the aggregator subscribes to.
-* The ``ur_robot_driver`` does not publish mode/safety/external control as
-  ``diagnostic_msgs`` at all, but as its own ``ur_dashboard_msgs``.
-* The RG6 state arrives as JSON from ``rg6_grip_bridge`` on
-  ``rg6/bridge_state``, not as a typed message.
+Delivered statuses, each prefixed with the node name as the analyzer expects it:
 
-This node translates all of that into ``diagnostic_msgs/DiagnosticArray``. Together with the analyzer block that the
-boot patcher (``clearpath-custom-setup.py``, step 6) writes into the generated ``diagnostic_aggregator.yaml``, the
-manipulator thereby appears in *every* diagnostics consumer.
-
-Delivered statuses (prefix = node name, as the analyzer expects it)
--------------------------------------------------------------------
-``manipulator_diagnostics: Arm Mode``
-    ``robot_mode`` + ``safety_mode`` (latched topics of the
-    io_and_status_controller).
-``manipulator_diagnostics: Arm Control``
-    The *actual* health indicator: is the joint_state stream of the
-    ``joint_state_broadcaster`` flowing?  It only flows with an active
-    ros2_control hardware interface -- ``robot_program_running`` alone is NOT
-    a valid signal (it stays true while the motion link is dead).
-``manipulator_diagnostics: Arm Joints``
-    Joint angles/velocities, rate, moving yes/no.
-``manipulator_diagnostics: Arm Controllers``
-    ``controller_manager/list_controllers`` -- which command controller is
-    active, is one missing?
-``manipulator_diagnostics: Gripper``
-    RG6: width, force signal, grip_detected, busy, tool power, last command.
+    ``manipulator_diagnostics: Arm Mode``
+        ``robot_mode`` + ``safety_mode`` (latched topics of the
+        io_and_status_controller).
+    ``manipulator_diagnostics: Arm Control``
+        The *actual* health indicator: is the joint_state stream of the
+        ``joint_state_broadcaster`` flowing?  It only flows with an active
+        ros2_control hardware interface -- ``robot_program_running`` alone is NOT
+        a valid signal (it stays true while the motion link is dead).
+    ``manipulator_diagnostics: Arm Joints``
+        Joint angles/velocities, rate, moving yes/no.
+    ``manipulator_diagnostics: Arm Controllers``
+        ``controller_manager/list_controllers`` -- which command controller is
+        active, is one missing?
+    ``manipulator_diagnostics: Gripper``
+        RG6: width, force signal, grip_detected, busy, tool power, last command.
 
 Invocation (service clearpath-custom-manipulator-diagnostics, see the installer)::
 
@@ -144,8 +129,7 @@ class ManipulatorDiagnostics(Node):
         self.js_timeout = float(self.declare_parameter("joint_state_timeout", 2.0).value)
         self.gripper_timeout = float(self.declare_parameter("gripper_timeout", 2.0).value)
         self.stroke_m = float(self.declare_parameter("stroke_m", 0.160).value)
-        # Below this voltage the RG6 delivers no valid tool signal (measured 2026-07-29: powered AI2 10.00 V,
-        # unpowered ~0.056 V).
+        # Below this voltage the RG6 delivers no valid tool signal (measured: powered AI2 10.00 V, unpowered ~0.056 V).
         self.dead_input_threshold = float(self.declare_parameter("dead_input_threshold", 0.2).value)
         # Noise of the joint velocity on a STANDING arm: powered exactly 0.0000, unpowered up to 0.055 rad/s
         # measured.  The threshold only covers the powered case -- unpowered, "moving" is suppressed anyway (the
@@ -245,7 +229,7 @@ class ManipulatorDiagnostics(Node):
     def _on_gripper(self, msg) -> None:
         """JSON from rg6_grip_bridge.  Garbage does NOT change the state.
 
-        The old timestamp then stays and ages -- so the panel reports "silent" instead of "OK with nonsense", and
+        The last timestamp then stays and ages -- so the panel reports "silent" instead of "OK with nonsense", and
         that is the right statement: an unreadable payload is not a state.
         """
         state = parse_bridge_state(msg.data)
@@ -399,8 +383,8 @@ class ManipulatorDiagnostics(Node):
 
         The STATE (width, busy, grip_detected) comes from the bridge and thus from the device itself.  The VOLTAGES
         AI2/AI3 come from ``tool_data`` and answer a different question: is there any supply at the tool connector
-        at all?  Merging them here would make the AI2 curve -- measured on 2026-08-19 as mis-calibrated by up to 17
-        mm (R19) -- a width source again.
+        at all?  Merging them here would make the AI2 curve -- mis-calibrated by up to 17 mm (R19) -- a width
+        source.
         """
         unknown = "unknown"
         age = self._age(self._gripper_time)

@@ -27,7 +27,7 @@ REQUIRED = ["joint_state_broadcaster", "arm_0_joint_trajectory_controller"]
 
 
 def test_the_measured_cases():
-    """The cases measured on the a200-0553 (2026-07-29): powered AI2 10.00 V / AI3 1.33 V, unpowered both ~0.056 V
+    """The cases measured on the a200-0553: powered AI2 10.00 V / AI3 1.33 V, unpowered both ~0.056 V
     while tool_power_on=true, *_received=true, busy=true at the same time."""
     DEAD = 0.2
 

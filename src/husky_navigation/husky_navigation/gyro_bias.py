@@ -1,19 +1,14 @@
 """The UM7's gyro bias, learned while the wheels stand still, taken off before the EKF reads the yaw rate.
 
-The EKF weighs the UM7's yaw rate against the wheels' about 9000 : 1 (R66), so at rest it integrates the gyro's bias:
-on the a200-0553 AMCL's heading drifted 3 deg in about ten minutes while the robot stood (2026-11-23), and AMCL does
-not correct a robot that does not move.  The driver zeroes the gyros once at start; the bias wanders with the
-temperature afterwards.  This node learns it whenever the wheel odometry has reported standstill for ``STILL_S`` --
-an exponential mean with time constant ``TAU_S`` -- and publishes the UM7's message with it subtracted, on
+The EKF weighs the UM7's yaw rate against the wheels' about 9000 : 1 (R66), so at rest it integrates the gyro's bias,
+and AMCL does not correct a robot that does not move (3 deg of heading in about ten minutes standing).  The driver
+zeroes the gyros once at start; the bias wanders with the temperature.  This node learns it while the wheel odometry
+has reported standstill for ``STILL_S`` (an exponential mean, ``TAU_S``) and publishes the UM7's message without it on
 ``unbiased_imu_topic()``, which the EKF reads instead of the driver's.
 
-Checked and not taken: ``imu_complementary_filter`` (imu_tools, jazzy) learns and subtracts a gyro bias too, but
-decides "at rest" by ``|a| = 9.81 +- 0.1 m/s^2`` with the threshold hard-coded (kAccelerationThreshold); this UM7
-reads 10.06 at rest, so it would never learn (2026-11-23).  The wheels say standstill exactly -- platform/odom
-reports 0.0 -- and do not depend on the accelerometer's scale.
-
-The core (:class:`GyroBias`) is ROS-free; :func:`main` is the node, started from robot.yaml's platform.extras.launch
-by ``launch/gyro_bias.launch.py``.
+Not taken: ``imu_complementary_filter`` (imu_tools) decides "at rest" by a hard-coded ``|a| = 9.81 +- 0.1 m/s^2``, and
+this UM7 reads 10.06 at rest.  The core (:class:`GyroBias`) is ROS-free; :func:`main` is the node, started from
+robot.yaml's platform.extras.launch by ``launch/gyro_bias.launch.py``.
 """
 
 from __future__ import annotations
@@ -26,10 +21,10 @@ STILL_S = 1.0
 #: Time constant of the bias mean [s]: long against the UM7's noise (2.8e-4 rad/s/sqrt(Hz), R75), short against its
 #: drift with the temperature.
 TAU_S = 20.0
-#: Wheel speeds below these count as standing [m/s, rad/s]: platform/odom reports exactly 0.0 at rest (2026-11-23).
+#: Wheel speeds below these count as standing [m/s, rad/s]: platform/odom reports exactly 0.0 at rest.
 STILL_LINEAR_M_S = 1e-3
 STILL_ANGULAR_RAD_S = 1e-3
-#: The most bias it will learn per axis [rad/s]: the UM7's measured 1.5e-3 (-y) and 5.7e-3 (x) (2026-11-23) with
+#: The most bias it will learn per axis [rad/s]: the UM7's measured 1.5e-3 (-y) and 5.7e-3 (x) with
 #: room; a base turned by hand while its wheels stand would otherwise be learned as bias.
 MAX_BIAS_RAD_S = 0.02
 #: Wheel odometry older than this says nothing about standstill [s]: the MCU reports at 10 Hz.

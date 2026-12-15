@@ -1,9 +1,8 @@
 """Every ``timeout`` around a ros2 CLI call on the robot carries a kill grace (``-k``).
 
-The ros2 CLI (rmw_zenoh 0.2.10, ros2cli 0.32.12) ignores the SIGTERM ``timeout`` sends: a ``timeout 3 ros2 topic
-echo`` on a silent topic ran 97.9 s, ``timeout -k 2 3`` ended after 5.0 s (a200-0553, 2026-09-29). Without the
-grace the manipulators watchdog hung in its health check and never restarted a UR driver that had died at boot, and
-``wakeup.sh`` hung in its ``prepare`` call.
+The ros2 CLI under rmw_zenoh ignores the SIGTERM ``timeout`` sends: a ``timeout 3 ros2 topic echo`` on a silent topic
+ran 97.9 s, ``timeout -k 2 3`` ended after 5.0 s.  Without the grace the manipulators watchdog hangs in its health
+check and never restarts a UR driver that died at boot, and ``wakeup.sh`` hangs in its ``prepare`` call.
 """
 
 from __future__ import annotations

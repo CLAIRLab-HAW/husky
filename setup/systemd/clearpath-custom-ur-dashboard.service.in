@@ -1,11 +1,7 @@
 [Unit]
 Description=UR dashboard_client (power_on/brake_release/unlock_protective_stop/restart_safety)
-# NO coupling to clearpath-manipulators. The dashboard_client speaks solely
-# TCP:29999 with the UR control box and does not need the ROS driver. The
-# watchdog restarts clearpath-manipulators and needs the dashboard services
-# throughout exactly that recovery (get_robot_mode, get_safety_mode,
-# resend_robot_program) - with PartOf it would tear them down itself.
-# The ordering against clearpath-robot stays: only after it does
+# NO coupling to clearpath-manipulators: the dashboard_client speaks only TCP:29999 with the control box, and the
+# watchdog needs it throughout the driver restart it triggers. After clearpath-robot, because only then does
 # /etc/clearpath/setup.bash exist.
 After=clearpath-robot.service
 # PartOf only against clearpath-robot: a stack stop/restart takes it along, a

@@ -1,14 +1,12 @@
 """The patcher for the physical properties the apt descriptions ship without.
 
-Every target it carries stands without a value on purpose (see the tool's docstring: nobody has measured the UR
-joints, and the ManiSkill controller gains are a different quantity).  So the shipped configuration exercises only
-the skip path, and a tool whose writing half has never run is a tool that breaks the first time somebody fills a
-value in.  These tests fill values in.
+A target without a measured value is skipped on purpose (see the tool's docstring), so the shipped configuration
+exercises only the skip path, and the writing half would first run when somebody fills a value in.  These tests fill
+values in.
 
-They run against COPIES of the real upstream files where those are available in the workspace bundle -- the point is
-not that the patcher can edit some XML, it is that it can edit ``ur_macro.xacro`` as UR actually writes it, with the
-``<xacro:if>`` blocks and the ``${tf_prefix}`` literals in place.  Synthetic fixtures cover the edges that the real
-files do not happen to contain.
+They run against COPIES of the real upstream files where the workspace bundle has them: the point is that the patcher
+can edit ``ur_macro.xacro`` as UR writes it, with the ``<xacro:if>`` blocks and the ``${tf_prefix}`` literals in
+place.  Synthetic fixtures cover the edges the real files do not contain.
 """
 
 from __future__ import annotations
@@ -153,10 +151,9 @@ def test_a_changed_value_refreshes_rather_than_duplicates():
 def test_a_nested_fragment_is_idempotent():
     """The top plate's own target: an ``<inertial>`` whose children are themselves elements.
 
-    Measured 2026-08-31 before the fix: the second run matched only up to the inner ``<origin/>`` -- 33 of the
-    fragment's 141 characters -- reported "refreshed" and left a mismatched tag behind, so the very target the tool
-    anticipates was the one it could not apply twice.  The well-formedness gate caught it, which is why the failure
-    read as an ERROR in the log rather than as a broken description; idempotency was still gone.
+    A second run that matches only up to the inner ``<origin/>`` reports "refreshed" and leaves a mismatched tag
+    behind.  The well-formedness gate turns that into an ERROR in the log rather than a broken description, but
+    idempotency is gone all the same.
     """
     import xml.etree.ElementTree as ET
 

@@ -1,38 +1,23 @@
 #!/usr/bin/env bash
 #
-# Fetch the individual factory calibration of the UR5 (DH offsets) into a YAML
-# file.  Without it the model computes with nominal values and the real TCP is
-# off by up to ~1 cm.
+# Fetch the UR5's factory calibration (DH offsets) into a YAML file; without it the model computes with nominal
+# values and the real TCP is off by up to ~1 cm. A measurement procedure, not an installation step: it installs
+# packages and needs a powered arm, so install-clearpath-custom-setup.sh deliberately leaves it out.
 #
-# NOT part of install-clearpath-custom-setup.sh, and deliberately so: this
-# script installs PACKAGES and needs a powered arm -- it is a measurement
-# procedure, not an installation step.  The installer writes files
-# and units and installs no package at all; keeping this inside it meant that
-# `install-clearpath-custom-setup.sh -y` answered the apt question with "yes"
-# without anyone seeing it.
+#   WARNING: THIS RUNS apt-get install ON A ROBOT WHOSE UR STACK IS PINNED
 #
-#   !! THIS RUNS apt-get install ON A ROBOT WHOSE UR STACK IS PINNED !!
-#
-# ur_calibration needs an ABI matching the ur_client_library.  Clearpath may
-# have an older UR stack installed (driver/urcl), and the newest ur-calibration
-# then does not fit (undefined symbol ...urcl...SafetyModeMessage, and 3.7.0 is
-# no longer in the repo).  The only way that works is to install the WHOLE UR
-# stack together, from one release -- which can pull ur-robot-driver up (3.7.0
-# -> 3.8.0).  In testing it removed no Clearpath package.  Against that stands
-# the standing rule for this robot: never apt-upgrade blindly (ros2_control/UR
-# version breaks), which an apt pin on a frozen ROS snapshot repo enforces.
-# So: run this in a maintenance window, with time to test the manipulator
-# afterwards, and read `apt-get install -s` first if in doubt.
+# ur_calibration needs the ABI of the installed ur_client_library (else: undefined symbol ...SafetyModeMessage), so
+# the whole UR stack comes from one release, which can pull ur-robot-driver up. The pin exists because blind upgrades
+# break ros2_control and UR: run this in a maintenance window, test the arm afterward, read `apt-get install -s` first.
 #
 # Usage:
 #   bash tools/ur-calibrate.sh                     # defaults below
 #   bash tools/ur-calibrate.sh --robot-ip 192.168.131.40 --out ~/ur5.yaml
 #   bash tools/ur-calibrate.sh --skip-apt          # the UR stack is already right
 #
-# By default it overwrites config/ur5_a200_0553_calibration.yaml in this checkout, the file robot.yaml names as
-# kinematics_parameters_file: `git diff` then compares the new measurement with the committed one, and a commit
-# makes it the arm's.  It takes effect when the Clearpath stack restarts (reboot).  With --out somewhere else,
-# robot.yaml has to name that file instead -- it is hand maintained, nothing here touches it.
+# By default it overwrites config/ur5_a200_0553_calibration.yaml, robot.yaml's kinematics_parameters_file: `git diff`
+# compares the measurement with the committed one, and it takes effect when the Clearpath stack restarts. With --out
+# elsewhere, robot.yaml (hand maintained, nothing here touches it) has to name that file instead.
 
 set -euo pipefail
 

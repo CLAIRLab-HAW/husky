@@ -2,18 +2,14 @@
 robot's meshes.
 
 The wheel fixture is a COPY of ``urdf/a200/drivetrain/wheels/indoor.urdf.xacro`` as ``clearpath_platform_description``
-2.9.15 ships it, read from the plant-mock container's apt copy on 2026-10-09.  ``outdoor.urdf.xacro`` is the same file
-with the variant name swapped (and one blank line moved, compared the same day), so it is derived rather than copied
-a second time.  The chassis fixture is ``urdf/a200/a200.urdf.xacro`` from the same copy's ``.bak`` (the pristine one;
-``patch_ride_height`` edits the live file), verbatim down to the chassis joint, with the macro and the robot closed.
-Both are embedded rather than read from the workspace bundle under ``urdf/``: that bundle is re-synced from a
-container in which this very patcher has already run, and a fixture that is already patched tests nothing.
+2.9.15 ships it; ``outdoor.urdf.xacro`` is the same file with the variant name swapped, so it is derived.  The chassis
+fixture is ``urdf/a200/a200.urdf.xacro`` from the pristine ``.bak`` (``patch_ride_height`` edits the live file),
+verbatim down to the chassis joint.  Both are embedded, not read from ``urdf/``: that bundle is synced from a container
+in which this patcher has already run, and a fixture that is already patched tests nothing.
 
-What is worth testing is not that a string replace replaces a string.  It is that the VISUAL origin moves and the
-collision and inertial origins next to it do not, that only the indoor wheel's visual mesh changes and the outdoor
-one's does not, that only the chassis link's mesh changes and the base link's next to it does not, that a second run
-and the ``.bak`` behave, that every file is covered, and -- the one that matters most -- that an upstream that renamed
-a file or rewrote the line is reported with a nonzero exit instead of crashing or passing silently.
+What is tested is that only the VISUAL origin and meshes move (not collision, inertial, the outdoor wheel's mesh or the
+base link's), that a second run and the ``.bak`` behave, that every file is covered, and above all that an upstream
+file renamed or line rewritten is reported with a nonzero exit instead of crashing or passing silently.
 """
 
 from __future__ import annotations
@@ -292,7 +288,7 @@ def test_the_backup_keeps_the_pristine_apt_copy(share):
 
 
 def test_a_rewritten_chassis_mesh_is_reported_not_crashed(share, capsys):
-    """Upstream pointing the chassis at another mesh: the anchor no longer matches, and the patcher says so."""
+    """Upstream pointing the chassis at another mesh: the anchor does not match, and the patcher says so."""
     glob_, package = share
     target = package / patch.CHASSIS_REL
     rewritten = CHASSIS.replace("meshes/a200/top_chassis.dae", "meshes/a200/top_chassis_v2.dae")
@@ -323,7 +319,7 @@ def test_a_renamed_macro_is_reported_not_crashed(share, capsys):
 
 
 def test_a_rewritten_origin_line_is_reported_not_crashed(share, capsys):
-    """Also the shape an upstream fix would take: the anchor no longer matches, and the patcher says so.  On the outdoor
+    """Also the shape an upstream fix would take: the anchor does not match, and the patcher says so.  On the outdoor
     macro, whose origin is its only edit: the file stays as upstream wrote it, without a ``.bak``."""
     glob_, package = share
     target = package / patch.XACRO_REL.format(variant="outdoor")

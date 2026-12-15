@@ -2,12 +2,9 @@
 Description=Periodic manipulators-watchdog check (driver reconnect on a late arm power-up OR a stuck reconnect after a service restart)
 
 [Timer]
-# Start only after the normal boot ramp-up time (give the driver time), then
-# regularly. A cadence of 10s: that way the watchdog also fires
-# within ~10s after a clearpath-robot.service restart with the arm already
-# powered, as soon as the JSC stream (the health signal) stops. The grace timeout
-# in the script (JS_TIMEOUT=25s) prevents false alarms during the ~15s
-# manipulators ramp-up.
+# Start after the boot ramp-up, then every 10 s: the watchdog fires within ~10 s once the JSC stream stops, e.g.
+# after a clearpath-robot.service restart with the arm powered. The script's JS_TIMEOUT prevents false alarms during
+# the ~15 s manipulators ramp-up.
 OnBootSec=90
 OnUnitActiveSec=10
 AccuracySec=2

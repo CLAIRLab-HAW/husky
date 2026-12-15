@@ -3,12 +3,11 @@
 # All-in-one installer for the Clearpath a200-0553 custom setup + OnRobot RG6.
 #
 # Does all of this in one go, in this order ("optional" = it asks first):
-#   - clone the husky repo to ~/husky and the tools repo to ~/tools (or pull them) and point
-#     /etc/clearpath/robot.yaml at its setup/config/robot.yaml as a SYMLINK (the
-#     official Clearpath way). FIRST, because everything this installer builds or
-#     deploys is resolved against that one checkout. No network dependency in the
-#     boot path, reproducible, and a 'git pull' takes effect immediately
-#     (clearpath-robot-check md5sums the file every second).
+#   - clone the husky repo to ~/husky and the tools repo to ~/tools (or pull them), FIRST, because everything this
+#     installer builds or deploys is resolved against that checkout; LAST, after every build, point
+#     /etc/clearpath/robot.yaml at its setup/config/robot.yaml as a SYMLINK (the official Clearpath way): no network
+#     dependency in the boot path, and a 'git pull' takes effect immediately (clearpath-robot-check md5sums the file
+#     every second).
 #   - boot service clearpath-custom-setup: patches the generated configs on
 #     EVERY boot (realsense mesh uris, arm joint_states bus, rg6 srdf)
 #   - udev rules (/etc/udev/rules.d/99-husky.rules), netplan (/etc/netplan/01-netcfg.yaml),
@@ -53,13 +52,13 @@
 #   - optional: clearpath-custom-manipulator-diagnostics.service: UR5 + RG6 as
 #     diagnostic_msgs for the Clearpath aggregator (Cockpit, diagnostics_agg)
 #   - optional: mask ds4drv.service (a PS4 pad driver this robot does not use;
-#     its virtual pad takes a joystick slot and it came back after being disabled)
+#     its virtual pad takes a joystick slot, and a mere disable does not hold)
 #   - optional: the D-Bus policy of husky_bt_joy, the BlueZ agent that lets
 #     Echo for Android pair as the robot's Bluetooth joystick (HID only, inside
 #     a window the app opens over bt_joy/open_pairing).  Started by
 #     clearpath-platform-extras from robot.yaml's platform.extras.launch where
-#     the policy is; the former bt-joy-pairing copy and a
-#     clearpath-custom-bt-joy.service found installed are taken out
+#     the policy is; a bt-joy-pairing copy or a
+#     clearpath-custom-bt-joy.service found installed is taken out
 #   - clearpath-custom-rg6-grip-bridge.service: commands the RG6 over XML-RPC to
 #     the OnRobot URCap and publishes the finger joint plus the gripper state
 #   - optional: the cockpit-ros2-diagnostics fork with the manipulator panel to
@@ -86,8 +85,8 @@
 # The repo URL (HUSKY_REPO_URL) sits in the configuration block below; a fork
 # changes it there.
 #
-# Idempotent: runnable any number of times.  The only packages it installs are
-# the RS16's, and only while apt would add nothing but new packages.
+# Idempotent: runnable any number of times.  It installs apt packages only while a simulation shows nothing but
+# new packages (chrony alone may replace systemd-timesyncd).
 #
 # NOT here: the UR kinematics calibration.  It is tools/ur-calibrate.sh --
 # see the section further down that says why.
@@ -95,9 +94,8 @@
 set -euo pipefail
 
 # ---- configuration ---------------------------------------------------------
-# TWO clones carry everything this installer builds or deploys: husky (setup/ with this installer, robot.yaml and
-# the deployed scripts; extras/, lidar/, navigation/, ur-state/, cockpit-diagnostics/, cockpit-tools/) and tools
-# (gripper/ and description/, the hands and tool macros MARWIN 5 carries as well).
+# Everything this installer builds or deploys comes from the husky clone (this installer, robot.yaml, the deployed
+# scripts, the husky workspace) and the tools clone (the gripper and tool macros MARWIN 5 shares).
 HUSKY_REPO_URL="https://github.com/CLAIRLab-HAW/husky.git"
 TOOLS_REPO_URL="https://github.com/CLAIRLab-HAW/tools.git"
 # UR control box, the robot's namespace (robot.yaml's system.ros2.namespace) and the arms' under it: ONE source for
@@ -111,10 +109,8 @@ PY_PATH="${BIN_DIR}/clearpath-custom-setup.py"
 UNIT_NAME="clearpath-custom-setup.service"
 UNIT_PATH="/etc/systemd/system/${UNIT_NAME}"
 
-# RG6 gripper bridge: commands the gripper over XML-RPC to the OnRobot URCap
-# (block further down).  The NAMES sit up here because --verify reads them and
-# exits long before that block -- under 'set -u' a later definition would be an
-# abort, not an empty field.
+# RG6 gripper bridge: commands the gripper over XML-RPC to the OnRobot URCap (block further down).  The names sit
+# up here because --verify reads them and exits before that block: under 'set -u' a later definition is an abort.
 RG6_BRIDGE_BIN="${BIN_DIR}/rg6-grip-bridge"
 RG6_BRIDGE_WRAPPER="${BIN_DIR}/rg6-grip-bridge-wrapper"
 RG6_BRIDGE_UNIT="clearpath-custom-rg6-grip-bridge.service"
@@ -133,16 +129,12 @@ PHYSICS_PATCH_BIN="${BIN_DIR}/physics-patch"
 REALSENSE_PATCH_BIN="${BIN_DIR}/realsense-patch"
 RIDE_HEIGHT_PATCH_BIN="${BIN_DIR}/ride-height-patch"
 PLATFORM_VISUALS_PATCH_BIN="${BIN_DIR}/platform-visuals-patch"
-# Their copies under earlier names, which the boot service no longer calls: removed where still installed.
+# Copies under retired names: removed where installed, once the boot service calls none of them (see below).
 RETIRED_PATCH_BINS="${BIN_DIR}/urdf-physics-patch ${BIN_DIR}/sensor-mesh-uri-patch ${BIN_DIR}/a200-look-patch"
 
-# FOUR files live in the rg6 workspace, not in setup/, and each can be taken either from a built workspace or
-# straight from the sources: rg6_moveit_patch (the SRDF patch), rg6_grip_bridge.py (the gripper driver), its
-# linkage table, and rg6_description's rg6_v2.yaml, the patch's model config.  One resolver rather than four candidate
-# lists: a second copy of the same paths is exactly the drift --verify exists to catch.
-#
-# Both candidate directories are flat and hold all three, which is why the install rules put the table into
-# lib/rg6_control next to the script instead of under share/ -- the bridge resolves it relative to itself.
+# Files of the tools workspace rather than setup/, taken from its build or straight from its sources.  One resolver:
+# a second copy of these paths is the drift --verify exists to catch.  The bridge finds its linkage table beside
+# itself, so the install rules put the table into lib/rg6_control, not share/.
 rg6_tool_src() {
     _cand=""
     # The third: rg6_moveit_patch is installed as a command, but its source carries .py.
@@ -165,65 +157,47 @@ arm_files() {
 }
 
 # The octomap feed starts under robot.yaml's platform.extras.launch (husky_octomap_feed's octomap_feed.launch.py),
-# like the lidar below.  Its former unit, wrapper and root-owned copy are removed where they are still installed.
+# like the lidar below.  The custom unit, wrapper and copy named here would start a second feed: removed where
+# installed.
 RETIRED_OCTO_BIN="${BIN_DIR}/octomap-feed"
 RETIRED_OCTO_WRAPPER="${BIN_DIR}/octomap-feed.sh"
 RETIRED_OCTO_UNIT="clearpath-custom-octomap-feed.service"
 RETIRED_OCTO_UNIT_PATH="/etc/systemd/system/${RETIRED_OCTO_UNIT}"
 
-# The lidar's sensor path and its scan start under robot.yaml's platform.extras.launch, in Clearpath's
-# clearpath-platform-extras service, not in a unit of this script's.  This unit and its wrapper are the custom service
-# that carried the same chain; where one is installed, the lidar block takes it out -- next to the extras launch it
-# would start a second rslidar_sdk_node on the same UDP ports.
+# The lidar starts under robot.yaml's platform.extras.launch, in Clearpath's clearpath-platform-extras service.  This
+# custom unit and wrapper start the same chain; the lidar block takes them out where installed, since beside the
+# extras launch they would start a second rslidar_sdk_node on the same UDP ports.
 RETIRED_LIDAR_WRAPPER="${BIN_DIR}/lidar.sh"
 RETIRED_LIDAR_UNIT="clearpath-custom-lidar.service"
 RETIRED_LIDAR_UNIT_PATH="/etc/systemd/system/${RETIRED_LIDAR_UNIT}"
 
-# Manipulator diagnostics: translates UR mode/safety/external control and the
-# RG6 state into diagnostic_msgs and publishes them on the /diagnostics topic
-# the Clearpath diagnostic_aggregator subscribes to. Only with this does the
-# manipulator appear in diagnostics_agg at all -- so in Cockpit,
-# rqt_robot_monitor and the diagnostics capture. The matching analyzer block
-# comes from robot.yaml.
+# Manipulator diagnostics: UR mode, safety, external control and the RG6 state as diagnostic_msgs on /diagnostics,
+# which the Clearpath diagnostic_aggregator reads; only then does the manipulator appear in diagnostics_agg (Cockpit,
+# rqt_robot_monitor).  The matching analyzer block comes from robot.yaml.
 MD_WRAPPER="${BIN_DIR}/manipulator-diagnostics.sh"
 MD_UNIT="clearpath-custom-manipulator-diagnostics.service"
 MD_UNIT_PATH="/etc/systemd/system/${MD_UNIT}"
-# The node is husky_manipulator_diagnostics, built with ~/husky; the root-owned copy is how it was deployed before,
-# taken out where installed.
+# The node is husky_manipulator_diagnostics, built with ~/husky; a root-owned copy of it is taken out where installed,
+# so only the workspace's runs.
 RETIRED_MD_BIN="${BIN_DIR}/manipulator-diagnostics"
 
-# Bluetooth joystick pairing: a BlueZ agent + ROS service, so a phone running
-# Echo for Android pairs as the robot's gamepad without anyone at a shell
-# (husky_bt_joy's pairing.py says why it is gated the way it is).  It runs as
-# the robot user; the D-Bus policy lets that user talk to org.bluez, and
-# husky_bt_joy's bt_joy.launch.py starts the agent only where it finds this file -- the policy is the opt-in.
-# The root-owned copy, the unit and its wrapper are how it was deployed before, taken out where installed.
+# Bluetooth joystick pairing: a BlueZ agent and ROS service, so Echo for Android pairs as the robot's gamepad without
+# a shell (husky_bt_joy's pairing.py says why it is gated).  bt_joy.launch.py starts the agent only where this D-Bus
+# policy lets the robot user talk to org.bluez: the policy is the opt-in.  The RETIRED_* copies go where installed.
 BT_JOY_DBUS_POLICY="/etc/dbus-1/system.d/clearpath-custom-bt-joy.conf"
 RETIRED_BT_JOY_BIN="${BIN_DIR}/bt-joy-pairing"
 RETIRED_BT_JOY_WRAPPER="${BIN_DIR}/bt-joy-pairing.sh"
 RETIRED_BT_JOY_UNIT="clearpath-custom-bt-joy.service"
 RETIRED_BT_JOY_UNIT_PATH="/etc/systemd/system/${RETIRED_BT_JOY_UNIT}"
 
-# Cockpit plugin (fork of clearpathrobotics/cockpit-ros2-diagnostics with the
-# manipulator panel). Cockpit searches packages in this order:
-# ~/.local/share/cockpit, /etc/cockpit, /usr/local/share/cockpit,
-# /usr/share/cockpit -- so the fork under /usr/local shadows the apt package
-# under /usr/share without touching it. Uninstalling = delete the directory,
-# then the original is active again (no apt needed).
-# The directory name MUST be 'ros2-diagnostics' (package.json "name"),
-# otherwise it does not shadow but appears as a second menu entry.
+# Cockpit plugin, the cockpit-ros2-diagnostics fork with the manipulator panel.  Cockpit searches /usr/local/share
+# before /usr/share, so the fork shadows the apt package and deleting the directory brings the original back.  The
+# directory name MUST be 'ros2-diagnostics' (package.json "name"), or it appears as a second menu entry.
 CKPT_PKG_DIR="/usr/local/share/cockpit/ros2-diagnostics"
 
-# Cockpit page "Roboter-Werkzeuge" (cockpit-tools): starts and stops the
-# offboard-lite container, shows its state as a colored ball and puts the VNC
-# address next to it.  Same /usr/local reasoning as the fork above, but a
-# DIFFERENT package name -- 'robot-tools' exists under no apt package, so this
-# one shadows nothing and is simply a menu entry of its own.
-# Static files, no build: no npm, no make, no dist/ -- which is why this block
-# never needs a toolchain on the robot, unlike the fork above.
-# The prefix is handed to the page's own install.sh, which appends
-# share/cockpit/robot-tools itself -- so the target it writes and the target
-# --verify measures are ONE value, not two that agree today.
+# Cockpit page "Roboter-Werkzeuge" (cockpit-tools): static files, no build, under a name no apt package has, so it
+# shadows nothing.  The prefix goes to the page's own install.sh, which appends share/cockpit/robot-tools: the
+# target it writes and the target --verify measures are one value.
 CRT_PREFIX="/usr/local"
 CRT_PKG_DIR="${CRT_PREFIX}/share/cockpit/robot-tools"
 
@@ -257,34 +231,22 @@ NAV_SUDOERS_PATH="/etc/sudoers.d/clearpath-custom-navigation"
 # The map AMCL drives against, in husky_navigation/maps (R36).
 # shellcheck disable=SC2034  # read only through render_template's ${!var}, which shellcheck cannot follow
 NAV_MAP="labor.yaml"
-# Nav2 as the plant-mock image carries it (deploy/offboard/a200/Dockerfile), from the same pinned snapshot: on
-# 2026-11-23 a simulation showed 222 new packages, 0 upgraded, 0 removed.
+# Nav2 as the plant-mock image carries it (deploy/offboard/a200/Dockerfile), from the same pinned snapshot, so apt
+# adds only new packages.
 NAV_APT=(ros-jazzy-nav2-bringup ros-jazzy-nav2-amcl ros-jazzy-nav2-map-server ros-jazzy-slam-toolbox
     ros-jazzy-spatio-temporal-voxel-layer)
 
-# manipulators watchdog: covers TWO gaps that are NOT solvable at the ROS level.
-#  (a) If the UR is powered up LONG AFTER the boot, the one-shot ros2_control HW
-#      activation of the ur_robot_driver fails (the arm was unpowered) - and
-#      ros2_control does NOT retry it. Result: JSC silent, arm stays "Stopped".
-#  (b) A clearpath-robot.service restart with the arm already powered: the old
-#      external control instance holds the reverse socket, the new HW activation
-#      fails -> JSC silent -> the arm goes flat in RViz. (robot_program_running
-#      alone is NOT a health signal: it is controller side and stays 'true' with
-#      a dead PC-side motion link.)
-# The health signal is therefore the joint_state_broadcaster stream
-# (.../manipulators/joint_states). This timer detects "arm pingable, but JSC
-# silent" and restarts clearpath-manipulators.service ONCE (with a cooldown
-# against loops). In addition a SIGINT stop drop-in on
-# clearpath-manipulators.service pins a graceful ROS shutdown instead of the
-# SIGTERM ignore (a 90 s zombie with a socket collision).
+# manipulators watchdog: a UR powered up long after boot, or a clearpath-robot restart while the old external control
+# instance holds the reverse socket, fails the one-shot ros2_control HW activation, and nothing retries it.  The
+# header of scripts/manipulators_watchdog.sh says how it detects that and restarts clearpath-manipulators once.
 WD_BIN="${BIN_DIR}/manipulators-watchdog.sh"
 WD_UNIT="clearpath-custom-manipulators-watchdog.service"
 WD_UNIT_PATH="/etc/systemd/system/${WD_UNIT}"
 WD_TIMER="clearpath-custom-manipulators-watchdog.timer"
 WD_TIMER_PATH="/etc/systemd/system/${WD_TIMER}"
-# SIGINT stop drop-in for clearpath-manipulators.service (a clean driver
-# shutdown, see the script comment). The drop-in survives Clearpath package
-# updates (it layers over /usr/lib/systemd/system/clearpath-manipulators.service).
+# SIGINT stop drop-in for clearpath-manipulators.service: a clean driver shutdown instead of ignoring SIGTERM for 90 s
+# while the reverse socket stays held.  It layers over /usr/lib/systemd/system/clearpath-manipulators.service, so it
+# survives Clearpath package updates.
 WD_MANIP_DROPIN_DIR="/etc/systemd/system/clearpath-manipulators.service.d"
 WD_MANIP_DROPIN="${WD_MANIP_DROPIN_DIR}/override.conf"
 # Stop bound for clearpath-platform-extras, which runs the lidar, the pairing and the octomap feed (see the template).
@@ -297,8 +259,8 @@ PLATFORM_DROPIN="${PLATFORM_DROPIN_DIR}/override.conf"
 # robot.yaml: the git repo is the single source of truth. /etc/clearpath/robot.yaml
 # is a symlink onto the clone, so a 'git pull' takes effect immediately.
 ROBOT_YAML_PATH="/etc/clearpath/robot.yaml"
-#: The versioned original, the symlink target.  Repo-relative under config/,
-#: next to the other two files that are data rather than code.
+#: The versioned original, the symlink target.  Repo-relative under config/, with the other files that are data
+#: rather than code.
 ROBOT_YAML_REL="config/robot.yaml"
 # ---------------------------------------------------------------------------
 
@@ -323,8 +285,7 @@ if [ "$DO_VERIFY" -eq 0 ] && [ "$(id -u)" -ne 0 ]; then
 fi
 
 # unit_exists NAME -> 0 when systemd knows the unit. Not "systemctl list-unit-files | grep -q": under pipefail grep -q
-# leaves at its first match, systemctl dies of SIGPIPE and the pipeline counts as failed -- htpdate stayed enabled
-# behind exactly that test (2026-10-07).
+# leaves at its first match, systemctl dies of SIGPIPE and the pipeline counts as failed.
 unit_exists() {
     systemctl cat "$1" >/dev/null 2>&1
 }
@@ -374,23 +335,13 @@ RG6_WS="${TOOLS_WS}"
 CKPT_WS="${HUSKY_WS}/cockpit-diagnostics"
 CRT_WS="${HUSKY_WS}/cockpit-tools"   # the Cockpit page "Roboter-Werkzeuge"
 # The colcon builds see ROS and nothing else.  /etc/clearpath/setup.bash also sources the workspaces robot.yaml
-# lists, and colcon writes every workspace sourced at build time into the new install/setup.sh as an underlay: on
-# 2026-09-29 the gripper workspace chained itself and the retired ~/onrobot-rg6 that way, both on AMENT_PREFIX_PATH.
+# lists, and colcon writes every workspace sourced at build time into the new install/setup.sh as an underlay: a
+# workspace would chain itself, and any stale one, onto AMENT_PREFIX_PATH.
 ROS_SETUP="/opt/ros/jazzy/setup.bash"
 
-# Find a file of THIS repo.  The installer does NOT necessarily run out of the
-# checkout -- it is called standalone, and then "$(dirname "$0")" is an
-# arbitrary directory and every assumption "the file lies next to me" collapses.
-# That is exactly what failed on 2026-08-19: install(1) got source == target and
-# aborted with "are the same file", and because set -e applies, the whole run
-# died in the middle of the roll-out.
-#
-# Order: next to the script, then the clone the installer maintains for
-# robot.yaml anyway (SETUP_WS, see above), and only after that the network.
-# Local BEFORE GitHub, otherwise main silently overwrites a checked-out state --
-# that is ROBOTER-TODO archive R6.  Prints the path on stdout; a return != 0 means "not
-# found anywhere", and the caller decides whether that is a warning or an abort.
-# NOBODY aborts here.
+# Find a file of THIS repo: next to the script, then the clone SETUP_WS, only then GitHub main.  Run standalone,
+# "$(dirname "$0")" is any directory, and local goes before GitHub or main silently overwrites a checked-out state (R6).
+# Prints the path; a return != 0 means "not found anywhere", and the caller decides between warning and abort.
 repo_file() {
     local rel="$1" candidate tmp url
     for candidate in "$(dirname "$0")/${rel}" "${SETUP_WS}/${rel}"; do
@@ -399,9 +350,8 @@ repo_file() {
             return 0
         fi
     done
-    # curl OR wget -- the documented install path is a wget of this one file, so
-    # a machine that has wget but no curl is exactly the machine that gets here.
-    # Insisting on curl made repo_file fail silently there.
+    # curl OR wget: the documented install path is a wget of this one file, so a machine that has wget but no curl
+    # is exactly the machine that gets here.
     tmp="$(mktemp)"
     url="https://raw.githubusercontent.com/CLAIRLab-HAW/husky/refs/heads/main/setup/${rel}"
     if command -v curl >/dev/null 2>&1; then
@@ -415,16 +365,9 @@ repo_file() {
     return 1
 }
 
-# A required file that repo_file cannot produce is fatal, and it has to say so
-# HERE rather than leave a unit without an ExecStart behind.  Prints the path.
-#
-# CALL IT AS AN ASSIGNMENT -- 'SRC="$(require_repo_file x)"' -- never as an
-# argument to something else.  The 'exit 1' below leaves the command
-# substitution's subshell, not the installer; what stops the run is 'set -e'
-# picking up the failed assignment.  As an argument ('cmd "$(require_repo_file
-# x)"') only the outer command's status counts, the empty string is passed on
-# and the run continues past the error message.  Measured on 2026-08-27, both
-# forms side by side.
+# A required file repo_file cannot produce is fatal here, not later as a unit without an ExecStart.  CALL IT AS AN
+# ASSIGNMENT ('SRC="$(require_repo_file x)"'): 'exit 1' leaves only the subshell, and set -e stops the run on the
+# failed assignment; as an argument to a command the empty string is passed on and the run continues.
 require_repo_file() {
     local rel="$1" path
     if ! path="$(repo_file "$rel")"; then
@@ -440,11 +383,9 @@ require_repo_file() {
     printf '%s\n' "$path"
 }
 
-# The units, the drop-in and the wrappers are templates of this repo (systemd/*.in), not heredocs: a unit inside a
-# string is invisible to every editor and to systemd-analyze, and --verify could only hash what is a file.  Every
-# @NAME@ becomes the value of the variable NAME of this run (REAL_USER, the IPs, the paths above), so the template
-# holds no second copy of them.  A @NAME@ without a variable is fatal: a unit with a literal @REAL_USER@ in User=
-# fails at its start, long after this run said "OK".
+# Units, drop-ins and wrappers are templates of this repo (systemd/*.in), not heredocs, so editors, systemd-analyze and
+# --verify see real files.  Every @NAME@ becomes this run's variable NAME; a @NAME@ without a variable is fatal, since a
+# unit with a literal @REAL_USER@ in User= fails only at its start, long after this run said "OK".
 render_template() {
     local src="$1" text var
     text="$(cat "$src")"
@@ -471,22 +412,9 @@ install_template() {
     rm -f "$tmp"
 }
 
-# ---------------------------------------------------------------------------
-# --verify: checks whether the rolled-out copies still match what is in the
-# checkout.  These artefacts hang off NO git -- under /usr/local/bin sit
-# root-owned copies that only change through an installer run.  Whether their
-# content matches the source is therefore only known by measuring it; that is
-# exactly how the octomap_feed drift across three versions came about
-# (ROBOTER-TODO archive R6).
-#
-# Deliberately LOCAL ONLY: the comparison is against the checkout or
-# ${SETUP_WS}, NEVER against GitHub main.  A fallback to the network would
-# distort the question -- what is asked is "does what stands here run?", not
-# "does what is on main run?".
-#
-# Read only.  Return 0 = everything matches, 1 = at least one deviation, a
-# missing copy or a missing source.
-# ---------------------------------------------------------------------------
+# --- --verify: the rolled-out copies against the checkout ------------------
+# Root-owned copies hang off no git, so only measuring tells whether they match (the octomap_feed drift, R6).  Local
+# only, never GitHub main: the question is whether what stands here runs.  Read only; 1 = any deviation or gap.
 verify_deployments() {
     local rc=0 entry dst rel src candidate h_dst h_src status
     local -a MANIFEST=(
@@ -540,8 +468,8 @@ verify_deployments() {
         printf "  %-16s %-46s ◀─ %s\n" "$status" "$dst" "${src:-${rel} (not found)}"
     done
 
-    # The four files that come from the rg6 workspace instead of from setup/ -- their own resolver, otherwise the
-    # manifest run above would never find them.
+    # The files from the rg6 workspace instead of setup/ take their own resolver; the manifest run above would never
+    # find them.
     for entry in "rg6_moveit_patch|${RG6_MOVEIT_PATCH_BIN}" \
                  "rg6_v2.yaml|${RG6_MODEL_CONFIG_DST}" \
                  "rg6_grip_bridge.py|${RG6_BRIDGE_BIN}" \
@@ -562,20 +490,9 @@ verify_deployments() {
         printf "  %-16s %-46s ◀─ %s\n" "$status" "$dst" "${src:-${RG6_WS} (not built)}"
     done
 
-    # The Cockpit page "Roboter-Werkzeuge" is its own repo with its own
-    # install.sh -- so its own candidate list, and, more importantly, the file
-    # list is READ OUT OF that install.sh instead of being repeated here.  Its
-    # FILES=(...) decides what belongs in the package; a second copy of that
-    # list in this file would drift exactly the way the copies this function
-    # measures do.
-    #
-    # Why the package is measured at all: on 2026-08-20
-    # /usr/local/share/cockpit/robot-tools carried an index.js three commits
-    # behind the checkout (8252 B against 9534 B) and nothing said so -- the
-    # page looked installed and was old (ROBOTER-TODO archive, R28).
-    #
-    # The first candidate is the checkout the installer runs out of (setup/ next
-    # to cockpit-tools/), the second the robot's clone for a standalone run.
+    # The Cockpit page has its own install.sh, so its own candidates (this checkout, then the robot's clone), and its
+    # file list is READ from that install.sh's FILES=(...): a copy here would drift like the copies measured above.
+    # Measured at all because a stale page looks installed (R28).
     local crt_src="" crt_files="" crt_bad="" f
     for candidate in "$(dirname "$0")/../cockpit-tools" "$CRT_WS"; do
         [ -f "${candidate}/install.sh" ] && { crt_src="$candidate"; break; }
@@ -646,16 +563,12 @@ if [ "$DO_VERIFY" -eq 1 ]; then
 fi
 
 # --- clone husky and tools -- FIRST -------------------------------------------
-# FIRST, because every block below resolves against this checkout: repo_file
-# reads ${SETUP_WS}, the colcon builds run in ${TOOLS_WS} and ${HUSKY_WS},
-# the Cockpit blocks install out of it.  Ahead of it, only "next to
-# the script" or the network can answer, and a wget of the single installer
-# file has no "next to the script".  The robot.yaml symlink waits until after the builds (see there).
+# Every block below resolves against this checkout (repo_file, the colcon builds, the Cockpit blocks); an installer
+# fetched alone by wget has nothing next to it.  The robot.yaml symlink waits until after the builds (see there).
 ROBOT_YAML_SRC="${SETUP_WS}/${ROBOT_YAML_REL}"
-# Freeze robot.yaml for this run: a pull that changes the file would restart the stack at once (clearpath-robot-check,
-# see the symlink block), against workspaces the builds below have not rebuilt yet -- on 2026-11-11 the extras
-# launch then failed with "package ... not found".  A copy with the same content keeps the md5; the symlink block
-# after the builds puts the link back, and that is when the stack restarts.
+# Freeze robot.yaml for this run: a pull that changes it restarts the stack at once (clearpath-robot-check) against
+# workspaces not yet rebuilt, and the extras launch fails with "package ... not found".  A copy with the same content
+# keeps the md5; the symlink block after the builds puts the link back, and that is when the stack restarts.
 ROBOT_YAML_FROZEN=0
 say_if_still_frozen() {
     [ "$ROBOT_YAML_FROZEN" = 1 ] && [ ! -L "$ROBOT_YAML_PATH" ] || return 0
@@ -685,12 +598,9 @@ fi
 if [ "$DO_BOOT" -eq 1 ]; then
 echo ">>> Installing ${PY_PATH}"
 install -d -m 0755 "$BIN_DIR"
-# The patcher is a FILE in this repo (scripts/boot_patches.py), not a
-# heredoc: 249 lines of Python inside a string are invisible to every editor,
-# syntax check and test.  It takes the same route as the four other deployed
-# scripts -- repo_file, compile check, self-test, root-owned copy -- and it is
-# hashed by --verify like them.  require_repo_file, not repo_file: without it
-# the boot service would have no ExecStart.
+# The patcher is a FILE in this repo, not a heredoc, so editors, syntax checks and tests see it; it takes the repo_file
+# route of the other deployed scripts and --verify hashes it.  require_repo_file: without it the boot service would
+# have no ExecStart.
 PY_SRC="$(require_repo_file scripts/boot_patches.py)"
 python3 -c "import sys; compile(open(sys.argv[1]).read(), sys.argv[1], 'exec')" "$PY_SRC" \
     || { echo "ERROR: $PY_SRC is not valid Python - refusing to deploy the patcher." >&2; exit 1; }
@@ -770,19 +680,8 @@ fi
 rm -f "$udev_block"
 
 # --- protect the UR driver ports from ephemeral allocation ------------------
-# ur_client_library binds FIXED ports: 50001 reverse, 50002 script sender,
-# 50003 trajectory, 50004 script command. All four lie inside the kernel's
-# ephemeral port range (net.ipv4.ip_local_port_range = 32768-60999) -> any other
-# process can be assigned one of them for an OUTGOING connection before the arm
-# driver binds it. This happened for real on 2026-07-29: the
-# image_processing_container (clearpath-platform) took 50004 as the source port
-# for a loopback connection to teleop_node -> the driver failed with "Failed to
-# bind socket for port 50004. Reason: Address already in use" and hung in a
-# retry loop; the controller spawners gave up after 5 attempts -> an arm without
-# controllers. Restarting the driver did NOT help (the foreign connection stayed
-# alive) - only a restart of clearpath-platform freed the port. Reserving takes
-# the ports out of the automatic allocation; an explicit bind() by the driver
-# stays allowed. Purely additive, idempotent.
+# ur_client_library binds fixed ports 50001-50004 inside the ephemeral range: a process that takes one first for an
+# outgoing connection leaves the driver with "Address already in use".  An explicit bind() by the driver stays allowed.
 SYSCTL_UR_PORTS="/etc/sysctl.d/10-ur-reserved-ports.conf"
 echo ">>> Writing ${SYSCTL_UR_PORTS} (reserving UR ports 50001-50004)"
 install -d -m 0755 /etc/sysctl.d
@@ -818,9 +717,8 @@ network:
         - 192.168.1.102/24
       link-local: [ ]
 NETPLAN_EOF
-# 192.168.1.102 is where the RS16 sends, as it left the factory: on 2026-09-29 it sat at 192.168.1.200 behind the
-# same switch as the UR5 and asked every 2 s "who-has 192.168.1.102" (tcpdump on enp6s0).  The second address on
-# enp6s0 answers that without touching the sensor's own configuration.
+# 192.168.1.102 is where the RS16 sends, as it left the factory: it sits at 192.168.1.200 and asks every 2 s
+# "who-has 192.168.1.102".  The second address on enp6s0 answers that without touching the sensor's configuration.
 DO_NETPLAN=1
 if [ -f "$NETPLAN_FILE" ] && cmp -s "$tmp_np" "$NETPLAN_FILE"; then
     echo "    netplan already up to date - no change."
@@ -870,11 +768,8 @@ else
 fi
 
 # --- WiFi power save off -----------------------------------------------------
-# Ubuntu's default-wifi-powersave-on.conf (wifi.powersave = 3) lets the WiFi card sleep between beacons; the access
-# point then holds every frame for it until the next one. Measured 2026-10-07 on HAWAX5: the panel's 30 Hz teleop
-# twists reached the gateway in bunches with gaps of 104-267 ms, past the gateway's 0.25 s feed, and Servo stopped
-# and started the arm. NetworkManager merges conf.d by file name and the last one wins: "zz-" sorts after
-# "default-wifi-powersave-on.conf" ("99-" sorted before it and lost, measured 2026-10-07). 2 = disable.
+# Power save (Ubuntu's wifi.powersave = 3) bunches the 30 Hz teleop twists into gaps up to 267 ms, past the gateway's
+# 0.25 s feed.  conf.d merges by file name, last wins: "zz-" sorts after Ubuntu's file, "99-" before it.  2 = off.
 NM_POWERSAVE="/etc/NetworkManager/conf.d/zz-clair-wifi-powersave-off.conf"
 echo ">>> Writing ${NM_POWERSAVE}"
 install -d -m 0755 /etc/NetworkManager/conf.d
@@ -898,11 +793,8 @@ for dev in /sys/class/net/wl*; do
 done
 
 # --- time sync: chrony against the HAW's NTP server ------------------------
-# The clock ran on htpdate (HTTP Date headers): 312 PPM of drift, a correction of ~1 s every 30 min, 241 ms behind
-# the Mac on 2026-09-29 and 107 ms ahead on 2026-10-05 (R69). NTP to the public pools is blocked in this network,
-# from the robot and the Mac alike; ntp.haw-hamburg.de answers (2026-10-07: 19 ms round trip). chrony replaces
-# systemd-timesyncd (apt removes it, the one removal allowed here) and htpdate is switched off -- two daemons steering
-# one clock fight. Ubuntu's chrony.conf reads sources.d and keeps its pools as a fallback outside the HAW.
+# htpdate drifts 312 PPM (R69), NTP to the public pools is blocked here, ntp.haw-hamburg.de answers.  chrony replaces
+# systemd-timesyncd (the one apt removal allowed) and htpdate goes off: two daemons steering one clock fight.
 CHRONY_SOURCES="/etc/chrony/sources.d/clair-haw.sources"
 DO_CHRONY=1
 if [ -f "$CHRONY_SOURCES" ]; then
@@ -943,9 +835,7 @@ else
 fi
 
 # --- GRUB: fast boot (hide the menu, boot the 1st option directly) ---------
-# Optional and OFF by default: a hidden menu makes recovery harder (it still
-# comes up by holding SHIFT/ESC during boot). GRUB_TIMEOUT_STYLE=hidden +
-# GRUB_TIMEOUT=0 => immediate boot of the default option.
+# Optional and OFF by default: a hidden menu makes recovery harder (holding SHIFT/ESC during boot still shows it).
 GRUB_FILE="/etc/default/grub"
 if [ ! -f "$GRUB_FILE" ]; then
     echo ">>> GRUB: ${GRUB_FILE} not present - skipped."
@@ -980,24 +870,12 @@ else
 fi
 
 # --- UR kinematics calibration: NOT here ------------------------------------
-# It is tools/ur-calibrate.sh, run deliberately and on its own.  It installs
-# packages (the UR stack has to match the ur_client_library ABI) on a robot
-# whose UR stack is pinned, and it needs a powered arm -- a measurement
-# procedure, not an installation step.  Inside the installer, `-y` answered
-# that apt question with "yes" without anyone seeing it.  The RS16 block below
-# installs its two packages, but simulates first and refuses whenever apt would
-# remove, downgrade or upgrade anything already installed -- so `-y` cannot move
-# the pinned UR stack.
+# It is tools/ur-calibrate.sh: it installs packages matching the ur_client_library ABI on a pinned UR stack and needs
+# a powered arm, a measurement and not an installation step; here `-y` would answer its apt question unseen.
 
 # --- build tools (as the real user, not root) -------------------------------
-# One colcon workspace: rg6_description (the gripper model + meshes), rg6_control (rg6_grip_bridge, rg6_moveit_patch),
-# gripper_control (gripper_sim for the container mock, the joint_state helper nodes) and tool_description (the RG6 and
-# key holder macros the extras' tool files include).
-#
-# Three files of that workspace are rolled out here as root-owned copies: the SRDF patch for the boot service, and the
-# bridge plus its linkage table for the gripper service (see rg6_tool_src).  clearpath-custom-joint-states starts the
-# relay out of the same workspace.  The bridge publishes its state as flat JSON on rg6/bridge_state, so a reader needs
-# std_msgs and nothing else; the workspace ships no interface package.
+# One colcon workspace: rg6_description, rg6_control, gripper_control and tool_description (the macros the extras'
+# tool files include).  The boot and gripper services run root-owned copies of its files (see rg6_tool_src).
 DO_TOOLS=1
 if [ -d "${TOOLS_WS}/install" ]; then
     confirm ">>> tools is built in ${TOOLS_WS}. Rebuild?" || DO_TOOLS=0
@@ -1013,15 +891,8 @@ else
 fi
 
 # --- build husky (as the real user, not root) -------------------------------
-# One colcon workspace: husky_extras_description (the file robot.yaml's platform.extras.urdf.path names, with the arch
-# meshes), husky_bringup and husky_bt_joy (the launches robot.yaml's platform.extras.launch starts), husky_launch
-# (what the launch files declare alike),
-# rs16_description and qb2_description (the two lidars' macros; both built, so that switching the model in robot.yaml
-# needs no build), husky_lidar and husky_navigation (the lidar's driver configuration, self filter and scan),
-# husky_ur_state and husky_manipulator_diagnostics (the nodes of two custom units), husky_octomap_feed (another
-# platform.extras.launch entry).  Built after tools: the extras'
-# tool files include tool_description's macros, at run time.  The Qb2 driver, cloned into src/ where robot.yaml names
-# the Qb2, is built by the lidar block below and left out here.
+# Both lidars' macros are built, so switching the model in robot.yaml needs no build; the lidar block builds the Qb2
+# driver in src/.  After tools: the extras' tool files include tool_description's macros.
 DO_HUSKY=1
 if [ -d "${HUSKY_WS}/install" ]; then
     confirm ">>> husky is built in ${HUSKY_WS}. Rebuild?" || DO_HUSKY=0
@@ -1070,21 +941,9 @@ else
     echo "    WARN: rg6_moveit_patch not found (is ${RG6_WS} built?) - it is inactive at boot until the installer runs again with the workspace present."
 fi
 
-# Every script of THIS repo that lands under /usr/local/bin takes the same route, so it takes the same function:
-# the four patchers directly below and the manipulator diagnostics further down.
-#
-# repo_file and NOT require_repo_file: a missing tool of this kind is a warning, not a dead unit -- each caller
-# owns what its absence costs (the boot service skips that one patch by name, the optional services stay
-# uninstalled), and aborting the whole roll-out over it would be the harsher failure.  The compile check applies
-# either way: a broken file found in the checkout is DISCARDED rather than quietly replaced from main, because a
-# broken checkout should be noticed.  repo_file itself resolves local BEFORE GitHub main -- that ordering is
-# ROBOTER-TODO archive R6, the octomap_feed drift across three versions.
-#
-# Everything after rel and dst is the smoke test, run with stdout discarded: it writes nothing and is not a
-# strong check on any of the tools (the patchers find their targets waiting or their work done, the selftests
-# need no ROS), but it does catch the copy that cannot even start.  Returns 0 while a usable copy sits at dst --
-# freshly installed or left by an earlier run -- so a caller can gate what hangs off the tool (wrapper + unit) on
-# it; callers that treat absence as a mere warning add '|| true'.
+# Every script of THIS repo under /usr/local/bin takes this route.  repo_file, not require_repo_file: a missing tool
+# is a warning whose cost each caller owns, and a broken file in the checkout is discarded, not replaced from main.
+# The arguments after rel and dst are a smoke test; returns 0 while a usable copy sits at dst, for callers to gate on.
 install_repo_tool() {
     local rel="$1" dst="$2" src="" cand
     shift 2
@@ -1120,8 +979,8 @@ install_repo_tool scripts/patch_ride_height.py "$RIDE_HEIGHT_PATCH_BIN" \
     "$RIDE_HEIGHT_PATCH_BIN" --dry-run || true
 install_repo_tool scripts/patch_platform_visuals.py "$PLATFORM_VISUALS_PATCH_BIN" \
     "$PLATFORM_VISUALS_PATCH_BIN" --dry-run || true
-# An old copy goes only when nothing can still need it: the installed boot script (kept as it was when its update is
-# declined, or fetched from a branch without the rename) calls it by name, and a replacement may have failed above.
+# An old copy goes only when nothing can still need it: the installed boot script (kept when its update is declined,
+# or fetched from a branch that still calls the old name) calls it by name, and a replacement may have failed above.
 replacements_installed=1
 for bin in "$REALSENSE_PATCH_BIN" "$PHYSICS_PATCH_BIN" "$PLATFORM_VISUALS_PATCH_BIN"; do
     [ -f "$bin" ] || replacements_installed=0
@@ -1137,11 +996,8 @@ for retired in $RETIRED_PATCH_BINS; do
 done
 
 # --- UR dashboard_client as a boot service (optional) ----------------------
-# Provides the dashboard services (power_on/brake_release/unlock_protective_stop/
-# restart_safety/get_robot_mode/get_safety_mode). Its own service, no build:
-# 'ros2 run ur_robot_driver dashboard_client' connects to <ip>:29999.
-# __node:=dashboard_client is pinned -> the services land deterministically under
-# ${MANIP_NS}/dashboard_client/* (matching the ur_state_manager node's default).
+# Clearpath's headless setup does not start it.  __node:=dashboard_client pins its services under
+# ${MANIP_NS}/dashboard_client/*, where the ur_state_manager node expects them by default.
 DO_DASH=1
 if [ -f "$UR_DASH_UNIT_PATH" ]; then
     confirm ">>> ${UR_DASH_UNIT} is already installed. Update?" || DO_DASH=0
@@ -1158,9 +1014,8 @@ else
 fi
 
 # --- build ur-state + boot service (optional) -------------------------------
-# prepare/recover/ensure_ready/power_off services for the arm, out of the husky workspace built above, started via
-# systemd. Needs the
-# dashboard_client (clearpath-custom-ur-dashboard.service) -> launch with start_dashboard_client:=false.
+# Built with the husky workspace above.  The dashboard_client runs in its own unit, so the launch gets
+# start_dashboard_client:=false.
 DO_USM=1
 if [ -f "$USM_UNIT_PATH" ]; then
     confirm ">>> ${USM_UNIT} is already installed. Update the service?" || DO_USM=0
@@ -1177,18 +1032,12 @@ else
 fi
 
 # --- arm controllers: no service of their own ------------------------------
-# The extra controllers (ft/tcp_pose/speed_scaling active; freedrive/forward/
-# passthrough --inactive) and the ur_controller_mode_manager come from
-# husky_ur_state.launch.py (argument load_arm_controllers, default true): same
-# package, same workspace, same user, identical lifecycle -> no reason for a
-# second unit.
+# The extra controllers and ur_controller_mode_manager come from husky_ur_state.launch.py (load_arm_controllers):
+# same package, workspace, user and lifecycle as ur-state-manager, so no second unit.
 
 # --- manipulators watchdog: driver reconnect on late power-up --------------
-# See the variable comment above. Fixes the case "arm unpowered too long ->
-# ur_robot_driver failed once -> stays dead", which auto_recover cannot cover by
-# construction (wrong level: the watcher needs the dead driver connection for its
-# own inputs and cannot restart a process). Timer driven; the wrapper runs as
-# root (for systemctl restart), the ROS check as ${REAL_USER} (same ROS graph).
+# auto_recover cannot cover a driver that failed once: it needs that driver's connection for its own inputs.  The
+# wrapper runs as root (systemctl restart), the ROS check as ${REAL_USER} (same ROS graph).
 DO_WD=1
 if [ -f "$WD_UNIT_PATH" ]; then
     confirm ">>> manipulators-watchdog is already installed. Update?" || DO_WD=0
@@ -1197,10 +1046,8 @@ else
 fi
 if [ "$DO_WD" -eq 1 ]; then
     echo ">>> Installing ${WD_BIN} + ${WD_UNIT} + ${WD_TIMER}"
-    # A FILE in this repo (scripts/manipulators_watchdog.sh), for the same reason
-    # as the patcher: 232 lines of shell inside a string are invisible to
-    # to shellcheck, to `bash -n` and to every editor.  require_repo_file, because
-    # the timer without its wrapper is a unit that fails every ten seconds.
+    # A FILE in this repo, like the patcher, so shellcheck, `bash -n` and editors see it.  require_repo_file: the
+    # timer without its wrapper is a unit that fails every ten seconds.
     WD_SRC="$(require_repo_file scripts/manipulators_watchdog.sh)"
     bash -n "$WD_SRC" \
         || { echo "ERROR: $WD_SRC is not valid bash - refusing to deploy the watchdog." >&2; exit 1; }
@@ -1211,14 +1058,8 @@ if [ "$DO_WD" -eq 1 ]; then
     install_template systemd/clearpath-custom-manipulators-watchdog.timer.in "$WD_TIMER_PATH" 0644
 
     # --- SIGINT stop drop-in for clearpath-manipulators.service -------------
-    # ROS nodes (ros2_control_node, move_group, robot_state_pub) react to SIGINT
-    # with a clean graceful ROS shutdown (the reverse/dashboard socket is closed in
-    # an orderly way) instead of ignoring SIGTERM for up to 90s. Prevents the
-    # socket collision on the reconnect after a service restart with the arm
-    # already powered (the old external control instance holds the reverse socket
-    # -> the new HW activation fails -> the arm goes flat in RViz). The drop-in
-    # layers over the Clearpath unit (/usr/lib/systemd/system/...) and survives
-    # package updates.
+    # On SIGINT the ROS nodes shut down cleanly and close the reverse socket, instead of ignoring SIGTERM for 90 s and
+    # holding it against the next HW activation.  It layers over Clearpath's unit and survives package updates.
     install -d -m 0755 "$WD_MANIP_DROPIN_DIR"
     install_template systemd/clearpath-manipulators.service.d/override.conf.in "$WD_MANIP_DROPIN" 0644
 else
@@ -1226,28 +1067,16 @@ else
 fi
 
 # --- joint-states relay -------------------------------------------
-# Starts gripper_control/joint_states.launch.py: the OWN
-# joint_state_relay (manipulators/joint_states and
-# manipulators/endeffectors/joint_states -> platform/joint_states, so that RSP and
-# move_group run unchanged).  Deliberately NOT topic_tools: that publishes
-# best-effort, move_group subscribes RELIABLE -> the joints would never arrive
-# there (the reasoning sits at the head of joint_state_relay.cpp).
-# Prerequisite: the arm JSB remap is switched to manipulators/joint_states (patch
-# move_arm_joint_states in clearpath-custom-setup.py) and the gripper publishes on
-# manipulators/endeffectors/joint_states -- which rg6_grip_bridge does (5 Hz).
+# gripper_control's joint_state_relay puts the arm's and the gripper's joint_states on platform/joint_states RELIABLE,
+# as move_group subscribes (not topic_tools: best-effort; see joint_state_relay.cpp).  Needs move_arm_joint_states.
 echo ">>> Installing ${JS_WRAPPER} + ${JS_UNIT}"
 install_template systemd/joint-states.sh.in "$JS_WRAPPER" 0755
 
 install_template systemd/clearpath-custom-joint-states.service.in "$JS_UNIT_PATH" 0644
 
 # --- octomap feed: the dense obstacle layer for move_group -----------------
-# move_group maintains an octomap from the wrist D435 (occupancy map monitor) and thereby also avoids obstacles the
-# offboard object tracker does not know about.  The feed itself starts from robot.yaml's platform.extras.launch; its
-# move_group sensor parameters come from robot.yaml as well.  What stays here is the check for the updater and the
-# removal of the feed's former unit.
-#
-# A pure CHECK (no apt!): the PointCloudOctomapUpdater comes from moveit_ros_perception.  Without that package the feed
-# still runs, but move_group has no updater to hand the cloud to -- installing it is an admin decision.
+# robot.yaml's platform.extras.launch starts the feed and sets move_group's sensor parameters.  Only a CHECK here: no
+# apt for moveit_ros_perception (the PointCloudOctomapUpdater); installing it is an admin decision.
 if ! ls -d /opt/ros/*/share/moveit_ros_perception >/dev/null 2>&1; then
     echo "    WARN: ros-<distro>-moveit-ros-perception is NOT installed."
     echo "          The octomap stays inactive until the package is there."
@@ -1262,21 +1091,15 @@ if [ -f "$RETIRED_OCTO_UNIT_PATH" ]; then
 fi
 
 # --- lidar (optional) --------------------------------------------------------
-# robot.yaml's platform.extras.launch starts the chain: Clearpath's clearpath-platform-extras service runs
-# husky_bringup's lidar.launch.py with lidar_model, which includes husky_navigation's scan.launch.py and with
-# it husky_lidar's driver and self filter.  Two things that service cannot bring along are done here:
-#   - rslidar_sdk and pointcloud_to_laserscan come from apt.  They are installed only while a simulation shows
-#     nothing but new packages: on 2026-09-29 that was 3 new (both plus ros-jazzy-rslidar-msg), 0 upgraded,
-#     0 removed, all from the pinned ROS snapshot.  Without them the extras launch dies at its start.
+# robot.yaml's platform.extras.launch starts the chain in clearpath-platform-extras (husky_bringup's lidar.launch.py),
+# which finds the husky workspace through /etc/clearpath/setup.bash.  What that service cannot bring along is here:
+#   - rslidar_sdk and pointcloud_to_laserscan from apt, only while a simulation shows nothing but new packages (the
+#     pinned ROS snapshot).  Without them the extras launch dies at its start.
 #   - the self filter (C++) builds against geometric_shapes, from apt as well; the colcon build below needs it.
-# husky_lidar and husky_navigation are ament packages of the husky workspace, which robot.yaml lists, so the service
-# finds them by sourcing /etc/clearpath/setup.bash.
 LIDAR_APT=(ros-jazzy-rslidar-sdk ros-jazzy-pointcloud-to-laserscan ros-jazzy-geometric-shapes)
-# The Qb2's driver, built only where robot.yaml names the Qb2: Blickfeld ships no apt package (none in rosdistro's
-# jazzy or humble, 2026-11-07) and claims Foxy and Humble, not Jazzy -- so it is built from its tag here, and a failed
-# build says so instead of stopping the installer (R88).  Its CMake fetches Blickfeld's protocol
-# (github.com/Blickfeld/blickfeld-qb2) while it builds, so this needs the network.  The build dependencies are its
-# README's, from apt.
+# The Qb2's driver, built from its tag only where robot.yaml names the Qb2: Blickfeld ships no apt package and claims
+# Foxy and Humble, not Jazzy, so a failed build only warns (R88).  Its CMake fetches Blickfeld's protocol from GitHub,
+# so this needs the network; QB2_APT holds its README's build dependencies.
 QB2_DRIVER_URL="https://github.com/Blickfeld/blickfeld_qb2_ros2_driver.git"
 QB2_DRIVER_TAG="v2.1.0"
 QB2_DRIVER_DIR="${HUSKY_WS}/src/blickfeld_qb2_ros2_driver"   # untracked (husky's .gitignore)
@@ -1321,8 +1144,8 @@ if [ "$DO_LIDAR" -eq 1 ]; then
             "source '$ROS_SETUP' && cd '$HUSKY_WS' && colcon build --packages-above husky_lidar" \
             || echo "    WARN: husky_lidar did not build - the lidar runs without its self filter."
     fi
-    # The .pth files that put the lidar's source trees on the system Python's path before it was an ament package
-    # (~/onboard's, then ~/husky's): left in place, they would put a second husky_lidar beside the workspace's.
+    # These .pth files put a source tree's husky_lidar on the system Python's path: left in place, they would put a
+    # second husky_lidar beside the workspace's.
     rm -f "$(python3 -c 'import site; print(site.getsitepackages()[0])')"/clair-{onboard,husky}.pth
     # Read through husky_lidar itself, from its source tree: the one place robot.yaml is parsed.
     _read_model='import sys; from husky_lidar import models; print(models.robot_model(sys.argv[1]).name)'
@@ -1363,10 +1186,8 @@ install -d -m 0755 "$PLATFORM_DROPIN_DIR"
 install_template systemd/clearpath-platform.service.d/override.conf.in "$PLATFORM_DROPIN" 0644
 
 # --- Nav2 on the robot (optional) -------------------------------------------
-# Nav2 ran offboard first, in the plant-mock image over the LAN: scans arrived 64 ms late, the controller logged
-# "extrapolation into the future", slam_toolbox dropped scans, and a lost link would have taken navigation with it
-# (2026-11-23).  On the robot it reads its sensors locally.  The packages are the image's, the parameters and the
-# launch husky_navigation's, so both places run the same Nav2.
+# On the robot Nav2 reads its sensors locally: offboard over the LAN, scans arrived 64 ms late and slam_toolbox dropped
+# them.  Packages as in the plant-mock image, parameters and launch from husky_navigation, so both run the same Nav2.
 DO_NAV=1
 if [ -f "$NAV_UNIT_PATH" ]; then
     confirm ">>> ${NAV_UNIT} is already installed. Update it?" || DO_NAV=0
@@ -1396,12 +1217,8 @@ else
 fi
 
 # --- manipulator diagnostics (optional) ------------------------------------
-# UR mode/safety/external control + RG6 state -> diagnostic_msgs on the
-# /diagnostics topic of the Clearpath aggregator. The matching aggregator
-# analyzer comes from robot.yaml, unconditionally: without this node, Cockpit
-# shows the group as STALE instead of letting it vanish.
-# Uninstalling: 'systemctl disable --now clearpath-custom-manipulator-diagnostics',
-# delete the unit file, reboot.
+# robot.yaml's analyzer for it is unconditional: without this node Cockpit shows the group as STALE.  Uninstall:
+# 'systemctl disable --now clearpath-custom-manipulator-diagnostics', delete the unit file, reboot.
 DO_MD=1
 if [ -f "$MD_UNIT_PATH" ]; then
     confirm ">>> ${MD_UNIT} is already installed. Update?" || DO_MD=0
@@ -1422,11 +1239,8 @@ if [ -f "$RETIRED_MD_BIN" ]; then
 fi
 
 # --- ds4drv masked (optional) ------------------------------------------------
-# The a200 is driven with an Xbox pad (robot.yaml controller: logitech, udev
-# input/xbox_pad); ds4drv is Clearpath's PS4 pad driver.  It was disabled here
-# once and ran again on 2026-09-29, with its virtual pad holding js0 -- masked,
-# not disabled, so a package update or another enable cannot start it.
-# Undo: 'sudo systemctl unmask ds4drv && sudo systemctl enable --now ds4drv'.
+# This robot drives with the Xbox pad (udev input/xbox_pad); ds4drv's virtual PS4 pad takes js0, and masked holds where
+# a disable does not.  Undo: 'sudo systemctl unmask ds4drv && sudo systemctl enable --now ds4drv'.
 if systemctl list-unit-files ds4drv.service >/dev/null 2>&1 \
         && [ "$(systemctl is-enabled ds4drv.service 2>/dev/null || true)" != "masked" ]; then
     if confirm ">>> Mask ds4drv (PS4 pad driver; this robot drives with the Xbox pad)?"; then
@@ -1439,14 +1253,8 @@ if systemctl list-unit-files ds4drv.service >/dev/null 2>&1 \
 fi
 
 # --- Bluetooth joystick pairing (optional) ----------------------------------
-# The robot has Bluetooth (Intel AX200, bluez running) but no agent: a phone's
-# pairing request waits for a confirmation nobody gives.  husky_bt_joy is that
-# agent -- pairing only inside the window bt_joy/open_pairing opens, HID only,
-# the paired phone trusted so it reconnects by itself.  R62 in the ROBOTER-TODO
-# archive was its live test.  colcon builds it with husky above, robot.yaml's
-# platform.extras.launch starts it; this block writes the D-Bus policy that
-# lets the robot user talk to org.bluez, and the launch starts the agent only
-# where that policy is.  Uninstalling: delete the policy.
+# husky_bt_joy is the BlueZ agent the robot lacks (pairing only in the bt_joy/open_pairing window, HID only); it starts
+# only where the D-Bus policy written here lets the robot user talk to org.bluez.  Uninstalling: delete the policy.
 DO_BT_JOY=1
 if [ -f "$BT_JOY_DBUS_POLICY" ]; then
     confirm ">>> ${BT_JOY_DBUS_POLICY} is already installed. Update?" || DO_BT_JOY=0
@@ -1484,21 +1292,15 @@ if [ -f "$RETIRED_BT_JOY_UNIT_PATH" ]; then
 fi
 
 # --- the arm's files: kinematics calibration and RTDE recipe ----------------
-# robot.yaml reads both straight out of the checkout (arm_files), so nothing is copied -- but a missing one stops
-# the arm without any hint at it.  Without the calibration the UR xacro cannot expand the description at all.
-# Without the recipe (the standard one minus the tool DO) the ur_robot_driver dies during the RTDE setup next to the
-# OnRobot URCap, which is an RTDE client itself and occupies tool_digital_output_mask ("controlled by another RTDE
-# client").
+# Read from the checkout, not copied.  Without the calibration the UR xacro cannot expand; without the recipe (no tool
+# DO) the driver dies at RTDE setup beside the OnRobot URCap, which holds tool_digital_output_mask.
 while IFS= read -r _arm_file; do
     [ -f "$_arm_file" ] || echo "    WARN: ${_arm_file} (robot.yaml names it) missing - the UR driver does NOT start."
 done < <(arm_files "$ROBOT_YAML_SRC")
 
 # --- RG6 gripper bridge (XML-RPC to the OnRobot URCap) --------------------
-# The recipe above takes the tool DO path out: ROS can no longer set a tool DO,
-# so this node commands the gripper directly over XML-RPC (rg_grip on
-# 192.168.131.40:41414). It runs ONBOARD because the endpoint hangs off the arm
-# subnet -- from the workstation there is no route to it -- and because the robot
-# must be able to grip without the radio link too.
+# With the tool DO taken out, this node commands the gripper over XML-RPC (rg_grip on 192.168.131.40:41414).  Onboard:
+# the workstation has no route to the arm subnet, and the robot must grip without the radio link too.
 RG6_KIN_DST="${BIN_DIR}/rg6_finger_kinematics.json"
 
 DO_RG6_BRIDGE=1
@@ -1524,16 +1326,9 @@ if [ "$DO_RG6_BRIDGE" -eq 1 ]; then
 fi
 
 if [ "$DO_RG6_BRIDGE" -eq 1 ]; then
-    # The linkage table (joint angle -> grip width).  It sits here instead of an
-    # import from robot_contract: that package is PRIVATE and not even clonable
-    # from the robot (git asks for credentials) -- a dependency that prevents the
-    # roll-out secures nothing.
-    # The file is generated from the GENERATED URDF, see
-    # rg6/tools/derive_finger_kinematics.py, and it travels WITH the
-    # bridge out of that same workspace.  Without it the node does not start:
-    # with no kinematics it can neither publish the finger joint nor translate
-    # a GripperCommand goal into a width.  It lands next to the bridge because
-    # that is how the node resolves it (Path(__file__).with_name).
+    # The linkage table (joint angle -> grip width), generated from the generated URDF by
+    # rg6/tools/derive_finger_kinematics.py; robot_contract is private and not clonable from the robot.  Without it the
+    # node can neither publish the finger joint nor turn a goal into a width; it resolves the table beside itself.
     if RG6_KIN_SRC="$(rg6_tool_src rg6_finger_kinematics.json)" && [ -n "$RG6_KIN_SRC" ]; then
         install -m 0644 -o root -g root "$RG6_KIN_SRC" "$RG6_KIN_DST"
         echo "    linkage table ─▶ ${RG6_KIN_DST}  (from ${RG6_KIN_SRC})"
@@ -1563,17 +1358,8 @@ else
 fi
 
 # --- Cockpit plugin with the manipulator panel (optional) -------------------
-# Fork of clearpathrobotics/cockpit-ros2-diagnostics: in addition to the generic
-# diagnostics tree, its own manipulator view (arm mode/safety/external
-# control/motion link + joint table, gripper width/grip_detected/tool power). The
-# data comes from the same diagnostics_agg stream -- without the
-# manipulator-diagnostics service above the panel stays invisible.
-#
-# Installed to /usr/local/share/cockpit/ros2-diagnostics: Cockpit prefers
-# /usr/local over /usr/share, so the fork shadows the apt package without
-# replacing it. Rollback = delete the directory (no apt).
-# NOTE: apt updates of cockpit-ros2-diagnostics then have no visible effect as
-# long as the fork is there - update the fork when needed.
+# Its manipulator view reads diagnostics_agg, so without the manipulator-diagnostics service it stays invisible.  It
+# shadows the apt package (see CKPT_PKG_DIR), whose updates then show no effect: update the fork instead.
 DO_CKPT=1
 if [ -d "$CKPT_PKG_DIR" ]; then
     confirm ">>> The Cockpit plugin (fork with the manipulator panel) is installed. Update?" || DO_CKPT=0
@@ -1590,11 +1376,8 @@ if [ "$DO_CKPT" -eq 1 ]; then
         CKPT_OK=0
     fi
     if [ "$CKPT_OK" -eq 1 ]; then
-        # Prefers a prebuilt dist/ from the checkout. The build needs nodejs+npm
-        # (~500 packages) and a git fetch of the Cockpit library -- that
-        # deliberately does NOT belong on the robot when it is avoidable (mind the
-        # apt history of this robot). The installer therefore installs no nodejs;
-        # it only builds when the toolchain is already there.
+        # Prefers a prebuilt dist/: the build needs nodejs, npm and a git fetch of the Cockpit library, which do not
+        # belong on the robot, so this installs no nodejs and builds only where the toolchain already is.
         if [ ! -f "${CKPT_WS}/dist/manifest.json" ]; then
             if command -v npm >/dev/null 2>&1 && command -v make >/dev/null 2>&1; then
                 echo ">>> No prebuilt dist/ - building on the robot (npm + make)"
@@ -1629,20 +1412,8 @@ else
 fi
 
 # --- Cockpit page "Roboter-Werkzeuge" (optional) ---------------------------
-# cockpit-tools: starts and stops the offboard-lite container, shows its
-# state as a colored ball and puts the VNC address next to it.  Unlike the fork
-# above this shadows nothing -- there is no apt package called 'robot-tools',
-# so it is simply an additional menu entry.
-#
-# Cheaper than the block above: static files, no npm, no make, no dist/.  The
-# page is therefore installed straight out of the checkout, with no toolchain
-# question and no fallback to "build it elsewhere and bring the result over".
-#
-# The copy step is the package's OWN install.sh, not a second cp here.  Which
-# files belong in the package is decided by its FILES=(...); a copy of that
-# list in this installer would be exactly the drift this block exists to end
-# (2026-08-20: the deployed index.js was three commits old and nothing said so,
-# ROBOTER-TODO archive R28).  --verify reads the same list.
+# Static files, so installed straight out of the checkout.  The copy is the package's OWN install.sh: its FILES=(...)
+# decides what belongs in the package and --verify reads the same list, so no copy of it here can drift (R28).
 DO_CRT=1
 if [ -d "$CRT_PKG_DIR" ]; then
     confirm ">>> The Cockpit page \"Roboter-Werkzeuge\" is installed. Update?" || DO_CRT=0
@@ -1673,22 +1444,15 @@ else
 fi
 
 # --- robot.yaml symlink -- LAST before enabling, after every build ----------
-# Clearpath intends robot.yaml to be kept under version control and placed at /etc/clearpath/robot.yaml as a SYMLINK
-# (the customization package concept): no network dependency in the boot path, reproducible, and a 'git pull' takes
-# effect IMMEDIATELY -- clearpath-robot-check md5sums /etc/clearpath/robot.yaml every second and restarts the stack on
-# a change (md5sum follows the symlink).  That restart is why this comes after the builds: set right after the clone,
-# it restarted the stack while colcon still built ~/tools and ~/husky, and clearpath-platform-extras failed with
-# "package 'husky_bringup' not found" until the next restart (2026-11-11, R90).
+# clearpath-robot-check md5sums /etc/clearpath/robot.yaml every second (through the symlink) and restarts the stack on
+# a change: set before the builds, that restart finds no husky_bringup (R90).
 echo ">>> robot.yaml: symlink (${ROBOT_YAML_SRC} ─▶ ${ROBOT_YAML_PATH})"
 if [ -f "${ROBOT_YAML_SRC}" ]; then
     if [ -L "$ROBOT_YAML_PATH" ] && [ "$(readlink -f "$ROBOT_YAML_PATH")" = "$(readlink -f "${ROBOT_YAML_SRC}")" ]; then
         echo "    symlink already correct - no change."
     else
-        # A symlink that points nowhere is the state a `git pull` leaves behind
-        # when the target moved -- and it is not harmless: clearpath-robot-check
-        # md5sums /etc/clearpath/robot.yaml every second, so the whole stack sits
-        # without its config until this run repairs it. Say so, do not heal it
-        # quietly, otherwise nobody learns that a pull alone is not a rollout.
+        # A dangling symlink is what a `git pull` leaves when the target moved, and the stack then sits without its
+        # config: say so rather than heal it quietly, or nobody learns that a pull alone is not a roll-out.
         if [ -L "$ROBOT_YAML_PATH" ] && [ ! -e "$ROBOT_YAML_PATH" ]; then
             echo "    NOTE: ${ROBOT_YAML_PATH} pointed at $(readlink "$ROBOT_YAML_PATH"), which does not exist."
             echo "          A pull moved the file; re-pointing it at ${ROBOT_YAML_REL} now."
@@ -1703,9 +1467,8 @@ if [ -f "${ROBOT_YAML_SRC}" ]; then
             [ "${SKIP_SYMLINK:-0}" = "1" ] || cp -a "$ROBOT_YAML_PATH" "${ROBOT_YAML_PATH}.pre-symlink.$(date +%Y%m%d%H%M%S)"
         fi
         if [ "${SKIP_SYMLINK:-0}" != "1" ]; then
-            # Owned by the user the Clearpath generators run as (clearpath-robot.service: User=robot): as root's, the
-            # generator could not write /etc/clearpath/package.xml, generate_semantic_description died at every boot,
-            # and move_group ran on the robot.srdf of 2026-09-29 for a week (2026-10-07).
+            # Owned by the user the Clearpath generators run as (clearpath-robot.service: User=robot): owned by root,
+            # the generator cannot write /etc/clearpath/package.xml and generate_semantic_description dies at boot.
             install -d -m 0755 -o "$REAL_USER" -g "$REAL_USER" "$(dirname "$ROBOT_YAML_PATH")"
             ln -sfn "${ROBOT_YAML_SRC}" "$ROBOT_YAML_PATH"
             echo "    symlink set: ${ROBOT_YAML_PATH} ─▶ ${ROBOT_YAML_SRC}"
@@ -1718,12 +1481,8 @@ fi
 # --- enable ----------------------------------------------------------------
 echo ">>> Reloading systemd + enabling the services (+ starting them, not only the boot symlink)"
 systemctl daemon-reload
-# enable --now: activates the boot symlink AND starts the unit IMMEDIATELY.
-# Important on a running system: plain 'enable' would start the units only on the
-# next reboot -> the whole custom stack (including ur-state-manager/auto_recover
-# and the watchdog timer) would stay dead until then.
-# Wants=clearpath-manipulators pulls the driver up if it is not running yet;
-# After= secures the ordering.
+# enable --now: plain 'enable' starts the units only at the next boot, and until then the custom stack
+# (ur-state-manager, the watchdog timer) stays dead.  Wants=clearpath-manipulators pulls the driver up; After= orders.
 systemctl enable --now "$UNIT_NAME" "$JS_UNIT"
 [ -f "$UR_DASH_UNIT_PATH" ] && systemctl enable --now "$UR_DASH_UNIT"
 [ -f "$USM_UNIT_PATH" ] && systemctl enable --now "$USM_UNIT"
@@ -1745,9 +1504,8 @@ VERIFY_UNITS=("$UNIT_PATH" "$JS_UNIT_PATH")
 systemd-analyze verify "${VERIFY_UNITS[@]}" && echo "    units OK."
 
 # --- apply the patches once now --------------------------------------------
-# The guard is robot.yaml: it proves that /etc/clearpath is set up, and unlike a
-# generated file it holds no matter which steps the patcher currently performs.
-# The steps themselves are individually guarded against missing files.
+# The guard is robot.yaml: it proves that /etc/clearpath is set up, whichever steps the patcher performs; each step
+# guards against its own missing files.
 if [ -f "$ROBOT_YAML_PATH" ]; then
     echo ">>> Applying the config patches once now"
     "$PY_PATH" || true

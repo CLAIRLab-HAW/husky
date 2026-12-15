@@ -3,7 +3,7 @@
 The command controllers claim the same command interfaces and therefore exclude one another: what the node has to get
 right is which of them to deactivate before it activates the next.  Getting that wrong is not a cosmetic error -- a
 ``switch_controller`` that activates a second claimant is rejected STRICT-ly, and the arm keeps whatever hold target
-the old controller had.
+the active controller had.
 
 Pure set arithmetic, so it needs neither ROS nor a running arm.
 """

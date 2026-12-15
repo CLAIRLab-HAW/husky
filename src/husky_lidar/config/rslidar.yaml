@@ -1,20 +1,13 @@
 # rslidar_sdk configuration for a RoboSense lidar on the a200-0553.
 #
-# THIS FILE IS THE SHARED SOURCE FOR MOCK AND ROBOT AND FOR EVERY ROBOSENSE
-# MODEL.  It is never handed to the node directly -- husky_lidar.rslidar.render()
-# produces the resolved version from it: lidar_type from the model
-# (husky_lidar.models), and the ONLY difference between container mock and
-# real device is common.msg_source.
+# The SHARED SOURCE for the mock plant and the robot and for every RoboSense model, never handed to the node
+# directly: husky_lidar.rslidar.render() resolves it, with lidar_type from the model (husky_lidar.models) and
+# common.msg_source the ONLY difference between the mock plant and the real device.
 #
-# msg_source is deliberately NOT here: whoever could set the value here could
-# also leave it standing at 1 by accident while the mock is running -- the
-# driver would then wait silently for UDP packets that never come.
-# lidar_type is absent for a like reason: the model is robot.yaml's to name,
-# and a second statement here could disagree with it.
+# msg_source is deliberately NOT here: a 1 left standing while the mock plant runs would make the driver wait
+# silently for UDP packets that never come.  lidar_type is absent too: the model is robot.yaml's to name.
 #
-# The apt package ros-jazzy-rslidar-sdk 1.5.16 ships NO template
-# (measured 2026-08-22: dpkg -x shows only launch/, rviz/ and the binary).
-# The key names below come from the strings of that same binary.
+# The apt package ros-jazzy-rslidar-sdk 1.5.16 ships NO template; the key names below come from its binary's strings.
 common:
   send_packet_ros: false        # nobody needs raw packets -- only the cloud
   send_point_cloud_ros: true

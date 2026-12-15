@@ -32,22 +32,9 @@ TREES = os.path.join(_HERE, "config", "behavior_trees")
 #: the map, then the costmaps, then whatever plans on them.
 _CORE_NODES = ["map_server", "controller_server", "planner_server", "behavior_server", "bt_navigator"]
 
-#: Lead time before the lifecycle manager starts configuring.
-#:
-#: Measured on 2026-08-22: if it starts immediately, the bring-up
-#: occasionally fails with
-#:   map_server.rclcpp  failed to send response to .../change_state (timeout)
-#: and then stalls -- map_server ``inactive``, everything else
-#: ``unconfigured``, no navigate_to_pose action.  A second attempt gets
-#: through.  So it is a race, not a defect: shortly before, the mock brings
-#: up a good two dozen nodes, and the DDS graph is still in motion when the
-#: manager expects its first service response.
-#:
-#: In Jazzy, nav2_lifecycle_manager has NO parameter for this timeout
-#: (``ros2 param list`` knows only bond_timeout, bond_respawn_max_duration
-#: and attempt_respawn_reconnection -- those take effect only AFTER
-#: bring-up).  So one lets the graph settle.  A stack that only sometimes
-#: comes up is worse than one that takes eight seconds longer.
+#: Lead time before the lifecycle manager starts configuring: started at once, map_server's change_state sometimes
+#: times out and the bring-up stalls (a race with the graph still settling), and Jazzy's nav2_lifecycle_manager has no
+#: parameter for that timeout.  A stack that only sometimes comes up is worse than one that takes 8 s longer.
 _LIFECYCLE_SETTLE_S = 8.0
 
 
@@ -150,13 +137,13 @@ def _setup(context, *args, **kwargs):
                 executable="async_slam_toolbox_node",
                 name="slam_toolbox",
                 # Jazzy's slam_toolbox is a lifecycle node: on its own it stays unconfigured, publishes no map and no
-                # map ─▶ odom, and every costmap waits for the frame (2026-09-27).  The manager brings it up first.
+                # map ─▶ odom, and every costmap waits for the frame.  The manager brings it up first.
                 parameters=[
                     _in_namespace(SLAM_PARAMS, namespace),
                     {"use_lifecycle_manager": True},
                 ],
-                # It publishes the ABSOLUTE /map, and the costmap listens under the namespace -- the map arrived
-                # nowhere (2026-09-27).  The same bend as TF_REMAPS.
+                # It publishes the ABSOLUTE /map, and the costmap listens under the namespace -- unremapped, the map
+                # arrives nowhere.  The same bend as TF_REMAPS.
                 **{
                     **common,
                     "remappings": [*wiring.TF_REMAPS, ("/map", "map"), ("/map_metadata", "map_metadata")],
