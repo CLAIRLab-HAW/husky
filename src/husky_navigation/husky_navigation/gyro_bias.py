@@ -7,8 +7,8 @@ has reported standstill for ``STILL_S`` (an exponential mean, ``TAU_S``) and pub
 ``unbiased_imu_topic()``, which the EKF reads instead of the driver's.
 
 Not taken: ``imu_complementary_filter`` (imu_tools) decides "at rest" by a hard-coded ``|a| = 9.81 +- 0.1 m/s^2``, and
-this UM7 reads 10.06 at rest.  The core (:class:`GyroBias`) is ROS-free; :func:`main` is the node, started from
-robot.yaml's platform.extras.launch by ``launch/gyro_bias.launch.py``.
+this UM7 reads 10.06 at rest.  The core (:class:`GyroBias`) is ROS-free; :func:`main` is the node, started by
+``launch/gyro_bias.launch.py``, which husky_bringup's ``bringup.launch.py`` includes on the robot.
 """
 
 from __future__ import annotations

@@ -3,7 +3,7 @@
 move_group's ``PointCloudOctomapUpdater`` builds its voxel octree from this cloud, published in the camera's optical
 frame at ``rate_hz`` and subsampled by ``stride``; the conversion is :mod:`husky_octomap_feed.feed`, ROS-free.  Why a
 node of its own rather than the RealSense driver's cloud stands in the package README.  On the robot
-``octomap_feed.launch.py`` starts it (robot.yaml's ``platform.extras.launch``); the offboard images link it as
+``octomap_feed.launch.py`` starts it (included by husky_bringup's ``bringup.launch.py``); the offboard images link it as
 /usr/local/bin/octomap-feed::
 
     octomap-feed --ros-args -p camera_ns:=/<robot namespace>/sensors/camera_0 -p rate_hz:=5.0

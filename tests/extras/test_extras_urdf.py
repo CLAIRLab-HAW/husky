@@ -193,12 +193,7 @@ def test_robot_yaml_starts_launch_files_this_repository_ships():
     robot_yaml = yaml.safe_load(ROBOT_YAML.read_text(encoding="utf-8"))
     launches = robot_yaml["platform"]["extras"]["launch"]
     assert all(launch.get("package") for launch in launches), launches
-    assert {launch["package"] for launch in launches} == {
-        BRINGUP.name,
-        "husky_bt_joy",
-        "husky_navigation",
-        "husky_octomap_feed",
-    }
+    assert [launch["package"] for launch in launches] == [BRINGUP.name], "husky_bringup is the one entry"
     for launch in launches:
         assert (REPO / "src" / launch["package"] / launch["path"]).is_file(), launch
 
@@ -212,6 +207,37 @@ def test_robot_yaml_hands_its_own_namespace_to_every_extras_launch():
     namespace = robot_yaml["system"]["ros2"]["namespace"]
     for launch in robot_yaml["platform"]["extras"]["launch"]:
         assert (launch.get("args") or {}).get("namespace") == namespace, launch
+
+
+def _bringup_arguments() -> set[str]:
+    """The arguments bringup.launch.py declares: namespace, lidar_model, use_respawn and one switch per part."""
+    import ast
+
+    tree = ast.parse((BRINGUP / "launch" / "bringup.launch.py").read_text(encoding="utf-8"))
+    parts = next(
+        node.value
+        for node in tree.body
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "PARTS" for t in node.targets)
+    )
+    return {"namespace", "lidar_model", "use_respawn"} | {key.value for key in parts.keys}
+
+
+def test_robot_yaml_names_every_switch_of_the_bringup_and_no_other():
+    """An argument the included launch does not declare is dropped without a word, so a misspelled switch would leave
+    its part running; robot.yaml lists every switch, so it still shows what the robot starts."""
+    import yaml
+
+    (launch,) = yaml.safe_load(ROBOT_YAML.read_text(encoding="utf-8"))["platform"]["extras"]["launch"]
+    assert set(launch["args"]) == _bringup_arguments() - {"use_respawn"}
+
+
+def test_robot_yaml_hands_the_bringup_strings_only():
+    """The generator writes a YAML boolean into the launch as a Python bool, and IncludeLaunchDescription stops the
+    whole extras launch on it ('bool' object is not iterable): every value stays a quoted string."""
+    import yaml
+
+    for launch in yaml.safe_load(ROBOT_YAML.read_text(encoding="utf-8"))["platform"]["extras"]["launch"]:
+        assert all(isinstance(value, str) for value in launch["args"].values()), launch["args"]
 
 
 @pytest.mark.skipif(not GRIPPER_MODELS.is_dir(), reason="robot/contract is not checked out beside husky/")

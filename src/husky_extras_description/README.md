@@ -90,15 +90,11 @@ macro, the gripper package includes nothing from here.
 - **The tools as macros**, `urdf/rg6.macro.xacro` and
   `urdf/key_holder.macro.xacro`: each hangs on a given `parent`. The a200's tool
   files call them on `arm_0_tool0`; MARWIN 5 calls them behind its tool changer.
-- **The lidar, started by `robot.yaml`**, a package of its own, `husky_bringup`: its `launch/lidar.launch.py`
-  is what `platform.extras.launch` names, with `lidar_model`, and Clearpath's `clearpath-platform-extras` service runs
-  it. It includes [husky_navigation](../../src/husky_navigation/README.md)'s scan, which includes
-  [husky_lidar](../../src/husky_lidar/README.md)'s driver and self filter. `lidar_model` has no default, so `robot.yaml` is the
-  one place the model is named. A package and not a path, because Clearpath's generator (2.9.3) dies on an
-  `extras.launch` entry without one; it is the bringup half of the description/bringup pair Clearpath's
-  customization docs describe.
-- **The Bluetooth joystick pairing, started by `robot.yaml`**, is the second `platform.extras.launch` entry:
-  [husky_bt_joy](../husky_bt_joy/README.md)'s `launch/bt_joy.launch.py` with the robot's `namespace`.
+- **What `robot.yaml` starts**, a package of its own, [husky_bringup](../husky_bringup/README.md): its
+  `launch/bringup.launch.py` is `platform.extras.launch`'s one entry, and Clearpath's `clearpath-platform-extras`
+  service runs it: the lidar and its scan, the gyro bias, the arm's drive lock, the Bluetooth pairing and the octomap
+  feed, each with a switch. A package and not a path, because Clearpath's generator (2.9.3) dies on an `extras.launch`
+  entry without one; it is the bringup half of the description/bringup pair Clearpath's customization docs describe.
 - **MARWIN 5's tooled arm**, a third package, `marwin_extras_description`:
   `urdf/marwin5_tooled.urdf.xacro` is marwin_control's controlled description
   plus the SmartShift changer on `ur5e_tool0` (`urdf/smartshift.macro.xacro`,
@@ -138,14 +134,8 @@ resolve there as well.
 
 ## Usage
 
-`husky_bringup`'s `lidar.launch.py` is started by Clearpath's `clearpath-platform-extras` service, from
-`robot.yaml` (`platform.extras.launch`); by hand:
-
-```bash
-ros2 launch husky_bringup lidar.launch.py lidar_model:=rs16
-```
-
-Nothing else here is started. The description file is read by
+Nothing here is started; what `robot.yaml` starts beside the description is
+[husky_bringup](../husky_bringup/README.md)'s. The description file is read by
 
 - `clearpath_generator_common generate_description` (per boot, on the robot and
   in the `plant-mock` container),

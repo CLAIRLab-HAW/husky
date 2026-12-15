@@ -29,41 +29,30 @@ platform:
       # package:// meshes inside it resolve through the workspaces above.  Both halves of the pair have to move
       # together when this path does.
       path: /home/robot/husky/src/husky_extras_description/urdf/clearpath_extras.urdf.xacro
-    # What the clearpath-platform-extras service starts beyond Clearpath's services.  A list in clearpath_config 2.9.x,
-    # whatever its docs say; each names a PACKAGE, as clearpath_generator_robot 2.9.3 dies on 'pkg_' + None otherwise.
-    # The generator passes no arguments, so each states the namespace; a test holds it equal to system.ros2.namespace.
+    # What the clearpath-platform-extras service starts beyond Clearpath's services: ONE entry, husky_bringup's
+    # bringup.launch.py, so the generator's quirks meet one place (a list in clearpath_config 2.9.x, a PACKAGE per entry
+    # in clearpath_generator_robot 2.9.3, no arguments of its own).  A test holds namespace to system.ros2.namespace.
     launch:
-      # The lidar's driver and self filter (husky_lidar) and the scan on them (husky_navigation), read-only.
       - package: husky_bringup
-        path: launch/lidar.launch.py
+        path: launch/bringup.launch.py
+        # Every value a quoted string: the generator writes a YAML boolean into the launch as a Python bool, which
+        # stops the whole extras launch.  A switch off takes effect with the next start of clearpath-platform-extras.
         args:
           namespace: a200_0553
           # The robot's lidar in the slot lidar3d_0: rs16, or the lab's Blickfeld qb2 (husky_lidar.models).  The sim
           # plants read it here, and the extras file's default must say the same (its tests hold it).  A switch to qb2
           # wants the mount pose below measured again and a rerun of the installer (R88).
           lidar_model: rs16
-      # The UM7's gyro bias, learned while the wheels stand still and taken off before the EKF (husky_navigation).
-      - package: husky_navigation
-        path: launch/gyro_bias.launch.py
-        args:
-          namespace: a200_0553
-      # The arm's drive-pose lock for twist_mux and the plan server (husky_navigation).
-      - package: husky_navigation
-        path: launch/arm_drive_lock.launch.py
-        args:
-          namespace: a200_0553
-      # The Bluetooth joystick pairing (husky_bt_joy): the BlueZ agent and bt_joy/open_pairing, started only where
-      # the installer wrote its D-Bus policy.
-      - package: husky_bt_joy
-        path: launch/bt_joy.launch.py
-        args:
-          namespace: a200_0553
-      # The octomap feed (husky_octomap_feed): the wrist D435's depth as a 5 Hz PointCloud2 for move_group's
-      # occupancy map.  Remove the entry to run without the dense obstacle layer.
-      - package: husky_octomap_feed
-        path: launch/octomap_feed.launch.py
-        args:
-          namespace: a200_0553
+          # The lidar's driver and self filter (husky_lidar) and the scan on them (husky_navigation), read-only.
+          lidar: "true"
+          # The UM7's gyro bias, learned while the wheels stand still and taken off before the EKF.
+          gyro_bias: "true"
+          # The arm's drive-pose lock for twist_mux and the plan server.
+          arm_drive_lock: "true"
+          # The Bluetooth joystick pairing: starts nothing where the installer wrote no D-Bus policy.
+          bt_joy: "true"
+          # The wrist D435's depth as move_group's octomap cloud; "false" runs without the dense obstacle layer.
+          octomap_feed: "true"
     ros_parameters:
       joy_node:
         # The Xbox 360 wireless receiver's pad under its own udev name (installer, managed udev block): js0 goes to

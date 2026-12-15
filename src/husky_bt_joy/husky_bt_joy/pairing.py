@@ -9,7 +9,7 @@ holds, since the kernel accepts a Just Works pairing without asking a ``NoInputN
 its deadman is held, so the two pads do not fight.  The node runs as the robot user, whom the installer's D-Bus policy
 lets talk to ``org.bluez``.
 
-Invocation (robot.yaml's platform.extras.launch starts it through this package's ``bt_joy.launch.py``)::
+Invocation (husky_bringup's ``bringup.launch.py`` starts it through this package's ``bt_joy.launch.py``)::
 
     ros2 run husky_bt_joy bt_joy_pairing --ros-args -r __ns:=/<robot namespace> -p window_s:=60
 """

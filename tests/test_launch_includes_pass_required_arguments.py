@@ -56,6 +56,14 @@ def included(path: Path) -> list[tuple[Path, set[str]]]:
         if isinstance(node, ast.ImportFrom) and node.module
         for alias in node.names
     }
+    #: Module-level lists of arguments that several includes share.
+    constants = {
+        target.id: node.value
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
     found = []
     for call in _calls(tree, "IncludeLaunchDescription"):
         source = call.args[0]
@@ -71,6 +79,8 @@ def included(path: Path) -> list[tuple[Path, set[str]]]:
         given: set[str] = set()
         for keyword in call.keywords:
             if keyword.arg == "launch_arguments":
+                for name in (n.id for n in ast.walk(keyword.value) if isinstance(n, ast.Name) and n.id in constants):
+                    given |= {n.value for n in ast.walk(constants[name]) if isinstance(n, ast.Constant)}
                 strings = (n for n in ast.walk(keyword.value) if isinstance(n, ast.Constant))
                 given |= {n.value for n in strings if isinstance(n.value, str)}
         found.append((target, given))

@@ -9,8 +9,8 @@ joystick and RC -- a person can still drive the base, the autonomy cannot.  It i
 ``true`` when the joint states fall silent, and twist_mux counts a lock that stops arriving as locked.  The plan server
 refuses a drive on /motion/nav_cmd by the same topic, with ``precondition_failed``.
 
-The core (:class:`ArmDriveLock`) is ROS-free; :func:`main` is the node, started from robot.yaml's
-platform.extras.launch by ``launch/arm_drive_lock.launch.py``.
+The core (:class:`ArmDriveLock`) is ROS-free; :func:`main` is the node, started by
+``launch/arm_drive_lock.launch.py``, which husky_bringup's ``bringup.launch.py`` includes on the robot.
 """
 
 from __future__ import annotations

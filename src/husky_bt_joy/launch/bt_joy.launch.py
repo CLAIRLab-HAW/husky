@@ -1,7 +1,7 @@
-"""The Bluetooth joystick pairing, as robot.yaml starts it: the BlueZ agent and ``bt_joy/open_pairing``.
+"""The Bluetooth joystick pairing, as the robot starts it: the BlueZ agent and ``bt_joy/open_pairing``.
 
-robot.yaml's ``platform.extras.launch`` names this file with the robot's ``namespace``; Clearpath's
-clearpath-platform-extras service runs it.  The node respawns: that service's unit carries no Restart=, and an agent
+husky_bringup's ``bringup.launch.py`` includes this file with the robot's ``namespace``; Clearpath's
+clearpath-platform-extras service runs that.  The node respawns: that service's unit carries no Restart=, and an agent
 started before bluetoothd is up exits and comes back.
 
 The installer's D-Bus policy is the opt-in: without it the robot user may not talk to ``org.bluez``, the agent would

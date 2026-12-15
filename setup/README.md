@@ -344,8 +344,8 @@ commits behind the checkout and nothing said so. A `--verify` run needs no root.
 ### The lidar (no unit of its own)
 
 `robot.yaml` starts it under `platform.extras.launch`: Clearpath's own `clearpath-platform-extras` service runs
-`husky_bringup`'s `lidar.launch.py` with `lidar_model: rs16` (or `qb2`, the Blickfeld Qb2 in its place), which
-includes [husky_navigation](../src/husky_navigation/README.md)'s scan and, through it,
+[husky_bringup](../src/husky_bringup/README.md)'s `bringup.launch.py` with `lidar_model: rs16` (or `qb2`, the
+Blickfeld Qb2 in its place) and `lidar: "true"`, which includes [husky_navigation](../src/husky_navigation/README.md)'s scan and, through it,
 [husky_lidar](../src/husky_lidar/README.md)'s driver and self filter — `…/lidar3d_0/points`, `points_filtered` and
 `scan`, read-only. The installer brings what that service cannot: the apt packages `ros-jazzy-rslidar-sdk`,
 `ros-jazzy-pointcloud-to-laserscan` and `ros-jazzy-geometric-shapes` (the self filter's bodies). Where
@@ -376,9 +376,8 @@ automatically — "freshness" is thus sensor-paced rather than heuristic.
 
 Two building blocks:
 
-1. **`husky_octomap_feed`** (`src/husky_octomap_feed`, executable `octomap_feed`): started by `robot.yaml`'s
-   `platform.extras.launch` (its `octomap_feed.launch.py`, respawning) in
-   Clearpath's `clearpath-platform-extras`. It throttles the camera's 30 fps depth to ~5 Hz, subsamples it (stride 2)
+1. **`husky_octomap_feed`** (`src/husky_octomap_feed`, executable `octomap_feed`): started by `husky_bringup`'s
+   `bringup.launch.py` (its `octomap_feed.launch.py`, respawning) in Clearpath's `clearpath-platform-extras`. It throttles the camera's 30 fps depth to ~5 Hz, subsamples it (stride 2)
    and publishes `…/sensors/camera_0/octomap_points` (PointCloud2 in the optical frame; QoS RELIABLE, matches any
    subscriber). After a camera restart it resubscribes on its own (2026-11-11, R89). Self-test without ROS:
    `python3 src/husky_octomap_feed/husky_octomap_feed/feed.py --selftest`.
@@ -423,7 +422,7 @@ process (the candidate
    otherwise lower `rate_hz`/`stride`
    (ROS params in the launch) and reduce `max_range`.
 
-**Rollback:** remove the `octomap_feed.launch.py` entry from `robot.yaml`'s `platform.extras.launch`
+**Rollback:** set `octomap_feed: "false"` in `robot.yaml`'s `platform.extras.launch` entry
 **and** the `move_group` block (otherwise the updater keeps looking for a cloud nobody
 publishes). The change to robot.yaml takes effect immediately — `clearpath-robot-check` restarts the stack; the
 generated file is recreated on every boot anyway, and a `.bak` sits next to it.
@@ -434,8 +433,8 @@ Echo for Android can act as an HID gamepad whose reports land on the same `joy_l
 so `joy_node` and `teleop_twist_joy` drive the base with the robot's speeds and deadman, without any network. The robot
 has Bluetooth (Intel AX200, `bluetooth.service` running) but no screen, so a pairing request waits for an agent that
 never answers. The package [husky_bt_joy](../src/husky_bt_joy/README.md), built with the rest of `~/husky` and
-running as the robot user, is that agent. `robot.yaml` starts it under `platform.extras.launch` (its
-`bt_joy.launch.py` with the robot's `namespace`), in Clearpath's `clearpath-platform-extras` service, and it respawns
+running as the robot user, is that agent. `husky_bringup`'s `bringup.launch.py` starts it (its
+`bt_joy.launch.py` with the robot's `namespace`, switch `bt_joy`), in Clearpath's `clearpath-platform-extras` service, and it respawns
 there; where the installer's pairing step was skipped, the launch finds no D-Bus policy and starts nothing:
 
 * **`<ns>/bt_joy/open_pairing`** (`std_srvs/Trigger`) makes the adapter discoverable and pairable for 60 s and answers

@@ -1,5 +1,5 @@
-"""The UM7's gyro bias off before the EKF (husky_navigation.gyro_bias) -- started from robot.yaml's
-platform.extras.launch, on the robot."""
+"""The UM7's gyro bias off before the EKF (husky_navigation.gyro_bias) -- husky_bringup's
+bringup.launch.py starts it on the robot."""
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument

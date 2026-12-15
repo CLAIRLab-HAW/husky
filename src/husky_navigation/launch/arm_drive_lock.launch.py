@@ -1,5 +1,5 @@
-"""Autonomous driving locked while the arm is out of a drive pose (husky_navigation.arm_drive_lock) -- started from
-robot.yaml's platform.extras.launch, on the robot."""
+"""Autonomous driving locked while the arm is out of a drive pose (husky_navigation.arm_drive_lock) -- husky_bringup's
+bringup.launch.py starts it on the robot."""
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument

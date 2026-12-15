@@ -1,7 +1,7 @@
-"""The octomap feed, as robot.yaml starts it: the wrist D435's depth as a throttled PointCloud2 for move_group.
+"""The octomap feed, as the robot starts it: the wrist D435's depth as a throttled PointCloud2 for move_group.
 
-robot.yaml's ``platform.extras.launch`` names this file with ``namespace``; Clearpath's clearpath-platform-extras
-service runs it.  The node keeps its own name, ``/octomap_feed``, outside the robot's namespace -- ``robot:octomap``
+husky_bringup's ``bringup.launch.py`` includes this file with ``namespace``; Clearpath's clearpath-platform-extras
+service runs that.  The node keeps its own name, ``/octomap_feed``, outside the robot's namespace -- ``robot:octomap``
 sets its ``enabled`` under that name -- so its camera is named absolute, under the robot's namespace.
 
 No restart along with the camera: after ``systemctl restart clearpath-sensors`` the feed resubscribes on its own, back

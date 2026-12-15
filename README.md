@@ -7,7 +7,7 @@ ROS 2 Jazzy packages, configuration and installer for the Clearpath Husky A200 `
 | Path | Type | Contents |
 |---|---|---|
 | `src/husky_extras_description` | ament_cmake | URDF extras: sensor arch, tool, lidar mount, charging port |
-| `src/husky_bringup` | ament_cmake | Launch file for `platform.extras.launch`: the lidar chain |
+| `src/husky_bringup` | ament_cmake | `bringup.launch.py`, `platform.extras.launch`'s one entry: every part, each with a switch |
 | `src/husky_launch` | ament_python | What the launch files declare alike: `use_respawn` and the respawn delay |
 | `src/husky_bt_joy` | ament_python | The phone as Bluetooth joystick: BlueZ pairing agent, its teleop chain |
 | `src/husky_manipulator_diagnostics` | ament_python | UR5 + RG6 as `diagnostic_msgs` for Cockpit/`diagnostics_agg` |
@@ -31,7 +31,7 @@ ROS 2 Jazzy packages, configuration and installer for the Clearpath Husky A200 `
 |---|---|
 | `system.ros2.workspaces` | `/home/robot/tools/install/setup.bash`, `/home/robot/husky/install/setup.bash` |
 | `platform.extras.urdf.path` | `/home/robot/husky/src/husky_extras_description/urdf/clearpath_extras.urdf.xacro` |
-| `platform.extras.launch` | `husky_bringup`'s `lidar.launch.py` (`lidar_model`), `husky_bt_joy`'s `bt_joy.launch.py` |
+| `platform.extras.launch` | `husky_bringup`'s `bringup.launch.py` (`namespace`, `lidar_model`, a switch per part) |
 | `system.ros2.middleware` | `rmw_zenoh_cpp` |
 
 ## Tech Stack
