@@ -152,10 +152,10 @@ def patch_d435_collision_text(content):
     return _swap(content, D435_COLLISION_RX, D435_COLLISION_ORIGIN_NEW, "D435 collision origin(s)")
 
 
-def edits(path):
+def edits(is_d435):
     """``(patcher, what it fixes)`` for one xacro, in order: the URI first, as the D435 mesh anchor is its result."""
     found = [(patch_uri_text, "mesh URIs set to package://")]
-    if path.endswith(os.sep + os.path.join(PACKAGE, D435_REL)):
+    if is_d435:
         found += [
             (patch_d435_text, "the D435 mesh swapped for the colored one"),
             (patch_d435_collision_text, "the D435 collision box moved back onto its visual body"),
@@ -163,8 +163,8 @@ def edits(path):
     return found
 
 
-def patch_file(path, dry_run):
-    """Apply every edit for ``path``, each on its own, and write the file once.
+def patch_file(path, edits, dry_run):
+    """Apply ``edits``, ``(patcher, what it fixes)`` pairs, to one file, each on its own, and write the file once.
 
     An edit whose anchor fails is logged and left out, so it does not hold back another in the same file.
 
@@ -175,9 +175,9 @@ def patch_file(path, dry_run):
             content = f.read()
     except OSError as e:
         log(f"cannot read {path}, skipping: {e}", err=True)
-        return [(what, "failed") for _, what in edits(path)]
+        return [(what, "failed") for _, what in edits]
     results = []
-    for patcher, what in edits(path):
+    for patcher, what in edits:
         patched, status = patcher(content)
         if status in ("changed", "clean"):
             content = patched
@@ -223,7 +223,7 @@ def main(argv=None) -> int:
             results.append((d435, "the D435 macro", "failed"))
         xacros = sorted(glob.glob(os.path.join(share, PACKAGE, XACRO_RELGLOB), recursive=True))
         for path in xacros:
-            results += [(path, what, status) for what, status in patch_file(path, args.dry_run)]
+            results += [(path, what, status) for what, status in patch_file(path, edits(path == d435), args.dry_run)]
 
     changed = [f"{os.path.basename(p)} ({what})" for p, what, status in results if status == "changed"]
     failed = [f"{os.path.basename(p)} ({what})" for p, what, status in results if status == "failed"]

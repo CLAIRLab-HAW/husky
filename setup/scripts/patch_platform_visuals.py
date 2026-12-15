@@ -105,15 +105,6 @@ def atomic_write(path, content):
         raise
 
 
-def _well_formed(content, patched):
-    """``(patched, "changed")`` if ``patched`` parses as XML, else the untouched ``content`` and the reason."""
-    try:
-        ET.fromstring(patched)
-    except ET.ParseError as e:
-        return content, f"the patched text is not well-formed ({e}) -- nothing written"
-    return patched, "changed"
-
-
 def _swap(content, rx, new, what):
     """Put ``new`` and the marker above it where ``rx`` matches exactly once.
 
@@ -132,7 +123,12 @@ def _swap(content, rx, new, what):
         # Zero is an upstream rewrite of the line, more than one a macro shape this patcher was not written against.
         # Either way nothing is guessed.
         return content, f"{hits} {what} of the shipped form found, expected exactly 1 -- upstream changed?"
-    return _well_formed(content, rx.sub(lambda m: f"{m.group(1)}{m.group(2)}{MARKER}\n{m.group(2)}{new}", content))
+    patched = rx.sub(lambda m: f"{m.group(1)}{m.group(2)}{MARKER}\n{m.group(2)}{new}", content)
+    try:
+        ET.fromstring(patched)
+    except ET.ParseError as e:
+        return content, f"the patched text is not well-formed ({e}) -- nothing written"
+    return patched, "changed"
 
 
 def patch_wheel_text(content):
@@ -151,48 +147,52 @@ def patch_wheel_mesh_text(content):
     return _swap(content, WHEEL_VISUAL_RX, WHEEL_MESH_NEW, "wheel visual mesh(es)")
 
 
-def patch_file(path, patcher, dry_run):
-    """Apply ``patcher`` (:func:`patch_wheel_text`, :func:`patch_wheel_mesh_text` or :func:`patch_chassis_text`) to
-    one file.
+def patch_file(path, edits, dry_run):
+    """Apply ``edits``, ``(patcher, what it fixes)`` pairs, to one file, each on its own, and write the file once.
 
-    :returns: ``"changed"``, ``"clean"`` or ``"failed"`` -- the last one when the file cannot be read or written or
-        the anchor does not match, each logged on stderr with the reason.
+    An edit whose anchor fails is logged and left out, so it does not hold back another in the same file.
+
+    :returns: ``(what it fixes, status)`` per edit, status ``"changed"``, ``"clean"`` or ``"failed"``.
     """
     try:
         with open(path, encoding="utf-8") as f:
             content = f.read()
     except OSError as e:
         log(f"cannot read {path}, skipping: {e}", err=True)
-        return "failed"
-    patched, status = patcher(content)
-    if status == "clean":
-        return "clean"
-    if status != "changed":
-        log(f"{path}: {status}", err=True)
-        return "failed"
+        return [(what, "failed") for _, what in edits]
+    results = []
+    for patcher, what in edits:
+        patched, status = patcher(content)
+        if status in ("changed", "clean"):
+            content = patched
+            results.append((what, status))
+        else:
+            log(f"{path}: {status}", err=True)
+            results.append((what, "failed"))
+    if not any(status == "changed" for _, status in results):
+        return results
     if dry_run:
         log(f"dry run: {path} would change.")
-        return "changed"
+        return results
     try:
-        atomic_write(path, patched)
+        atomic_write(path, content)
     except OSError as e:
         log(f"cannot write {path}: {e}", err=True)
-        return "failed"
-    return "changed"
+        return [(what, "failed" if status == "changed" else status) for what, status in results]
+    return results
 
 
 def targets(share):
-    """``(path, patcher, what it fixes)`` for every edit in one share directory, one entry per edit, so an upstream
-    rewrite of one does not hold back another in the same file."""
+    """``(path, edits)`` for every file this patcher edits in one share directory."""
     package = os.path.join(share, PACKAGE)
-    wheels = "the right wheels' visual turned by pi about z"
-    macros = [(os.path.join(package, XACRO_REL.format(variant=v)), patch_wheel_text, wheels) for v in VARIANTS]
-    indoor = os.path.join(package, XACRO_REL.format(variant="indoor"))
-    return [
-        *macros,
-        (indoor, patch_wheel_mesh_text, "the indoor wheel mesh swapped for the a200-0553's rims and tread radius"),
-        (os.path.join(package, CHASSIS_REL), patch_chassis_text, "the chassis mesh swapped for the recolored one"),
+    turn = (patch_wheel_text, "the right wheels' visual turned by pi about z")
+    rims = (patch_wheel_mesh_text, "the indoor wheel mesh swapped for the a200-0553's rims and tread radius")
+    wheels = [
+        (os.path.join(package, XACRO_REL.format(variant=v)), [turn, rims] if v == "indoor" else [turn])
+        for v in VARIANTS
     ]
+    chassis = (patch_chassis_text, "the chassis mesh swapped for the recolored one")
+    return [*wheels, (os.path.join(package, CHASSIS_REL), [chassis])]
 
 
 def main(argv=None) -> int:
@@ -214,12 +214,12 @@ def main(argv=None) -> int:
 
     results = []
     for share in shares:
-        for path, patcher, look in targets(share):
+        for path, edits in targets(share):
             if not os.path.isfile(path):
                 log(f"WARN: no {os.path.basename(path)} at {path} -- upstream renamed or moved it?", err=True)
-                results.append((path, look, "failed"))
+                results += [(path, what, "failed") for _, what in edits]
                 continue
-            results.append((path, look, patch_file(path, patcher, args.dry_run)))
+            results += [(path, what, status) for what, status in patch_file(path, edits, args.dry_run)]
 
     changed = [f"{os.path.basename(p)} ({look})" for p, look, result in results if result == "changed"]
     failed = [f"{os.path.basename(p)} ({look})" for p, look, result in results if result == "failed"]
