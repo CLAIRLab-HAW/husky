@@ -2,8 +2,7 @@
 # shutdown.sh - drive the robot arm into the pose "packed" and shut the
 #               installation down in a controlled way.
 #
-# Runs DIRECTLY on the robot PC (a200-0553) against the local ROS 2 graph.
-# Sequence:
+# Runs DIRECTLY on the robot PC (a200-0553) against the local ROS 2 graph. Sequence:
 #   1. make the arm ready              (ur_state_manager/prepare, idempotent)
 #   2. switch to trajectory mode       (ur_controller_mode_manager/mode/trajectory,
 #                                       so that the JTC accepts the goal)
@@ -13,9 +12,8 @@
 #   5. stop the platform services      (clearpath-manipulators + clearpath-robot)
 #   6. switch the robot PC off         (systemctl poweroff)
 #
-# Steps 5+6 need root (sudo). Step 6 is the irreversible part - it switches
-# the whole robot PC off; hence there is a confirmation before it (skippable
-# with -y / --yes).
+# Steps 5+6 need root (sudo). Step 6 is the irreversible part - it switches the whole robot PC off; hence there is a
+# confirmation before it (skippable with -y / --yes).
 #
 # Options:
 #   -y, --yes           no confirmation before poweroff
@@ -129,9 +127,8 @@ call_trigger() {
     warn "${label}: timeout - service ${srv} not reachable."
     return 1
   fi
-  # ros2 service call prints the response as a Python repr
-  # (`Trigger_Response(success=True, ...)`), NOT as YAML (`success: true`).
-  # Accept both spellings, otherwise every success looks like a failure.
+  # ros2 service call prints the response as a Python repr (`Trigger_Response(success=True, ...)`), NOT as YAML
+  # (`success: true`). Accept both spellings, otherwise every success looks like a failure.
   echo "$out" | grep -qiE 'success[:=][[:space:]]*true' && { log "${label}: ok"; return 0; }
   warn "${label}: no success=true. Excerpt:"
   echo "$out" | tail -n 6 | sed 's/^/    /' >&2

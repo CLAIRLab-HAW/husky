@@ -3,8 +3,7 @@
 #             rest pose "packed" back into the working pose ("home", by
 #             default from robot.yaml).
 #
-# Runs DIRECTLY on the robot PC (a200-0553) against the local ROS 2 graph.
-# Sequence:
+# Runs DIRECTLY on the robot PC (a200-0553) against the local ROS 2 graph. Sequence:
 #   1. resolve the target pose         (robot.yaml -> poses[name].joints)
 #   2. make the arm ready              (ur_state_manager/prepare - power on +
 #                                       release brakes; idempotent)
@@ -20,8 +19,7 @@
 # NOTHING is started or shut down: the platform boot services from husky/setup must already run. The arm ends powered
 # and in trajectory mode, ready for MoveIt; --power-off-arm leaves it on its brakes, to be prepared again before moving.
 #
-# The arm moves widely and fast -> there is a confirmation before the travel
-# (skippable with -y / --yes).
+# The arm moves widely and fast -> there is a confirmation before the travel (skippable with -y / --yes).
 #
 # Options:
 #   -y, --yes           no confirmation before the arm moves
@@ -156,9 +154,8 @@ call_trigger() {
     warn "${label}: timeout - service ${srv} not reachable."
     return 1
   fi
-  # ros2 service call prints the response as a Python repr
-  # (`Trigger_Response(success=True, ...)`), NOT as YAML (`success: true`).
-  # Accept both spellings, otherwise every success looks like a failure.
+  # ros2 service call prints the response as a Python repr (`Trigger_Response(success=True, ...)`), NOT as YAML
+  # (`success: true`). Accept both spellings, otherwise every success looks like a failure.
   echo "$out" | grep -qiE 'success[:=][[:space:]]*true' && { log "${label}: ok"; return 0; }
   warn "${label}: no success=true. Excerpt:"
   echo "$out" | tail -n 6 | sed 's/^/    /' >&2

@@ -136,9 +136,8 @@ platform:
               type: diagnostic_aggregator/GenericAnalyzer
               path: Arm
               startswith: ['manipulator_diagnostics: Arm']
-              # 'expected' matters: if a status is missing (node dead), the
-              # aggregator produces a STALE entry for it instead of letting it
-              # vanish silently.
+              # 'expected' matters: if a status is missing (node dead), the aggregator produces a STALE entry for it
+              # instead of letting it vanish silently.
               expected:
                 - 'manipulator_diagnostics: Arm Mode'
                 - 'manipulator_diagnostics: Arm Control'

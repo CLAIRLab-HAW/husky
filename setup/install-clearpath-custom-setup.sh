@@ -82,14 +82,12 @@
 #                                                     the checkout, changes
 #                                                     nothing, needs no root
 #
-# The repo URL (HUSKY_REPO_URL) sits in the configuration block below; a fork
-# changes it there.
+# The repo URL (HUSKY_REPO_URL) sits in the configuration block below; a fork changes it there.
 #
 # Idempotent: runnable any number of times.  It installs apt packages only while a simulation shows nothing but
 # new packages (chrony alone may replace systemd-timesyncd).
 #
-# NOT here: the UR kinematics calibration.  It is tools/ur-calibrate.sh --
-# see the section further down that says why.
+# NOT here: the UR kinematics calibration. It is tools/ur-calibrate.sh -- see the section further down that says why.
 
 set -euo pipefail
 
@@ -115,9 +113,8 @@ RG6_BRIDGE_BIN="${BIN_DIR}/rg6-grip-bridge"
 RG6_BRIDGE_WRAPPER="${BIN_DIR}/rg6-grip-bridge-wrapper"
 RG6_BRIDGE_UNIT="clearpath-custom-rg6-grip-bridge.service"
 RG6_BRIDGE_UNIT_PATH="/etc/systemd/system/${RG6_BRIDGE_UNIT}"
-# Root-owned copy of the rg6_moveit_patch tool (see the copy step after the
-# rg6 build). The boot service clearpath-custom-setup (root) calls ONLY this
-# copy - never the user-writable workspace directly.
+# Root-owned copy of the rg6_moveit_patch tool (see the copy step after the rg6 build). The boot service
+# clearpath-custom-setup (root) calls ONLY this copy - never the user-writable workspace directly.
 RG6_MOVEIT_PATCH_BIN="${BIN_DIR}/rg6-moveit-patch"
 # ... and the model config it reads the "open" angle from, beside it: the copy cannot find rg6_description's share
 # relative to itself, and the boot service has no AMENT_PREFIX_PATH (R95).  The service passes it as --model-config.
@@ -156,9 +153,8 @@ arm_files() {
         "$1"
 }
 
-# The octomap feed starts under robot.yaml's platform.extras.launch (husky_octomap_feed's octomap_feed.launch.py),
-# like the lidar below.  The custom unit, wrapper and copy named here would start a second feed: removed where
-# installed.
+# The octomap feed starts under robot.yaml's platform.extras.launch (husky_octomap_feed's octomap_feed.launch.py), like
+# the lidar below. The custom unit, wrapper and copy named here would start a second feed: removed where installed.
 RETIRED_OCTO_BIN="${BIN_DIR}/octomap-feed"
 RETIRED_OCTO_WRAPPER="${BIN_DIR}/octomap-feed.sh"
 RETIRED_OCTO_UNIT="clearpath-custom-octomap-feed.service"
@@ -215,9 +211,8 @@ USM_WRAPPER="${BIN_DIR}/ur-state-manager.sh"
 USM_UNIT="clearpath-custom-ur-state-manager.service"
 USM_UNIT_PATH="/etc/systemd/system/${USM_UNIT}"
 
-# joint-states: relays of the clean arm/gripper source topics back onto the
-# platform/joint_states bus (for RSP + move_group). Uses the rg6
-# workspace (gripper_control joint_states.launch.py), no build of its own.
+# joint-states: relays of the clean arm/gripper source topics back onto the platform/joint_states bus (for RSP +
+# move_group). Uses the rg6 workspace (gripper_control joint_states.launch.py), no build of its own.
 JS_WRAPPER="${BIN_DIR}/joint-states.sh"
 JS_UNIT="clearpath-custom-joint-states.service"
 JS_UNIT_PATH="/etc/systemd/system/${JS_UNIT}"

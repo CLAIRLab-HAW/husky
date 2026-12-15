@@ -11,8 +11,7 @@ PartOf=clearpath-robot.service
 [Service]
 User=@REAL_USER@
 ExecStart=@UR_DASH_WRAPPER@
-# dashboard_client exits when the control box (29999) is not ready yet ->
-# retry automatically.
+# dashboard_client exits when the control box (29999) is not ready yet -> retry automatically.
 Restart=on-failure
 RestartSec=5
 
