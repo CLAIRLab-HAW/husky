@@ -1118,10 +1118,19 @@ install_repo_tool scripts/patch_ride_height.py "$RIDE_HEIGHT_PATCH_BIN" \
     "$RIDE_HEIGHT_PATCH_BIN" --dry-run || true
 install_repo_tool scripts/patch_platform_visuals.py "$PLATFORM_VISUALS_PATCH_BIN" \
     "$PLATFORM_VISUALS_PATCH_BIN" --dry-run || true
+# An old copy goes only when nothing can still need it: the installed boot script (kept as it was when its update is
+# declined, or fetched from a branch without the rename) calls it by name, and a replacement may have failed above.
+replacements_installed=1
+for bin in "$REALSENSE_PATCH_BIN" "$PHYSICS_PATCH_BIN" "$PLATFORM_VISUALS_PATCH_BIN"; do
+    [ -f "$bin" ] || replacements_installed=0
+done
 for retired in $RETIRED_PATCH_BINS; do
-    if [ -f "$retired" ]; then
+    [ -f "$retired" ] || continue
+    if [ "$replacements_installed" -eq 1 ] && ! grep -qF "$(basename "$retired")" "$PY_PATH" 2>/dev/null; then
         echo ">>> Removing ${retired}: the boot service calls the patcher under its current name"
         rm -f "$retired"
+    else
+        echo "    WARN: ${retired} stays: the installed boot script still calls it, or its replacement is missing."
     fi
 done
 

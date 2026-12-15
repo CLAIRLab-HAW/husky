@@ -1,9 +1,8 @@
-"""The one call path by which the boot service reaches its three root-owned patch tools.
+"""The one call path by which the boot service reaches its root-owned patch tools.
 
-Three steps of ``boot_patches`` are a call to a copy under ``/usr/local/bin`` -- the sensor mesh URIs, the
-SRDF gripper group, the URDF physical properties.  What they must have in common is not the tool but the FAILURE
-behaviour: a missing or failing patcher degrades that one patch, it never takes the boot down.  The robot is not
-here to check that, so the tool path is pointed at a script written on the spot.
+Each patching step of ``boot_patches`` is a call to a copy under ``/usr/local/bin``.  What they must have in common
+is not the tool but the FAILURE behavior: a missing or failing patcher degrades that one patch, it never takes the
+boot down.  The robot is not here to check that, so the tool path is pointed at a script written on the spot.
 """
 
 from __future__ import annotations
