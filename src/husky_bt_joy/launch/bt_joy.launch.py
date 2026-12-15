@@ -12,7 +12,7 @@ starts nothing and says so.
 from pathlib import Path
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, LogInfo, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, LogInfo
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
@@ -22,29 +22,28 @@ DBUS_POLICY = Path("/etc/dbus-1/system.d/clearpath-custom-bt-joy.conf")
 RESPAWN_DELAY_S = 5.0
 
 
-def _setup(context, *args, **kwargs):
-    if not DBUS_POLICY.is_file():
-        return [LogInfo(msg=f"{DBUS_POLICY} is missing (the installer's pairing step was skipped) -- not started")]
-    namespace = LaunchConfiguration("namespace").perform(context).strip("/")
-    return [
-        Node(
-            package="husky_bt_joy",
-            executable="bt_joy_pairing",
-            namespace=f"/{namespace}",
-            respawn=True,
-            respawn_delay=RESPAWN_DELAY_S,
-            output="screen",
-        )
-    ]
-
-
 def generate_launch_description():
+    namespace = DeclareLaunchArgument(
+        "namespace",
+        description="the robot's namespace, robot.yaml's system.ros2.namespace",
+    )
+    if not DBUS_POLICY.is_file():
+        return LaunchDescription(
+            [
+                namespace,
+                LogInfo(msg=f"{DBUS_POLICY} is missing (the installer's pairing step was skipped) -- not started"),
+            ]
+        )
     return LaunchDescription(
         [
-            DeclareLaunchArgument(
-                "namespace",
-                description="the robot's namespace, robot.yaml's system.ros2.namespace",
+            namespace,
+            Node(
+                package="husky_bt_joy",
+                executable="bt_joy_pairing",
+                namespace=LaunchConfiguration("namespace"),
+                respawn=True,
+                respawn_delay=RESPAWN_DELAY_S,
+                output="screen",
             ),
-            OpaqueFunction(function=_setup),
         ]
     )
