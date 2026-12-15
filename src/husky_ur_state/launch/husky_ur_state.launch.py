@@ -48,7 +48,10 @@ def generate_launch_description():
 
     return LaunchDescription(
         [
-            DeclareLaunchArgument("namespace", description="the robot's namespace, robot.yaml's system.ros2.namespace"),
+            DeclareLaunchArgument(
+                "namespace",
+                description="the robot's namespace, robot.yaml's system.ros2.namespace",
+            ),
             DeclareLaunchArgument(
                 "dashboard_ns",
                 default_value="dashboard_client",

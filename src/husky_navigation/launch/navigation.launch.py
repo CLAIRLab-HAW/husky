@@ -68,7 +68,10 @@ def _setup(context, *args, **kwargs):
     # SetParameter reaches every Node after it: a costmap on the wall clock drops a scan stamped by a simulator's
     # /clock as too old, and slam_toolbox never maps.
     nodes = [
-        SetParameter("use_sim_time", sim_time),
+        SetParameter(
+            "use_sim_time",
+            sim_time,
+        ),
         Node(
             package="nav2_controller",
             executable="controller_server",
@@ -78,7 +81,13 @@ def _setup(context, *args, **kwargs):
             # "external".
             **common,
         ),
-        Node(package="nav2_planner", executable="planner_server", name="planner_server", parameters=[params], **common),
+        Node(
+            package="nav2_planner",
+            executable="planner_server",
+            name="planner_server",
+            parameters=[params],
+            **common,
+        ),
         Node(
             package="nav2_behaviors",
             executable="behavior_server",
@@ -115,13 +124,24 @@ def _setup(context, *args, **kwargs):
                 package="nav2_map_server",
                 executable="map_server",
                 name="map_server",
-                parameters=[params, {"yaml_filename": os.path.join(MAPS, map_file)}],
+                parameters=[
+                    params,
+                    {"yaml_filename": os.path.join(MAPS, map_file)},
+                ],
                 **common,
             )
         )
 
     if localization == "amcl":
-        nodes.append(Node(package="nav2_amcl", executable="amcl", name="amcl", parameters=[params], **common))
+        nodes.append(
+            Node(
+                package="nav2_amcl",
+                executable="amcl",
+                name="amcl",
+                parameters=[params],
+                **common,
+            )
+        )
         managed.insert(1, "amcl")
     elif localization == "slam":
         nodes.append(
@@ -131,7 +151,10 @@ def _setup(context, *args, **kwargs):
                 name="slam_toolbox",
                 # Jazzy's slam_toolbox is a lifecycle node: on its own it stays unconfigured, publishes no map and no
                 # map ─▶ odom, and every costmap waits for the frame (2026-09-27).  The manager brings it up first.
-                parameters=[_in_namespace(SLAM_PARAMS, namespace), {"use_lifecycle_manager": True}],
+                parameters=[
+                    _in_namespace(SLAM_PARAMS, namespace),
+                    {"use_lifecycle_manager": True},
+                ],
                 # It publishes the ABSOLUTE /map, and the costmap listens under the namespace -- the map arrived
                 # nowhere (2026-09-27).  The same bend as TF_REMAPS.
                 **{
@@ -143,7 +166,14 @@ def _setup(context, *args, **kwargs):
         managed.insert(0, "slam_toolbox")
         # The map's frontiers for an explorer (husky_navigation.frontiers) -- only while it maps: a stored map does not
         # grow, and its frontiers lead nowhere new.
-        nodes.append(Node(package="husky_navigation", executable="frontiers", name="frontiers", **common))
+        nodes.append(
+            Node(
+                package="husky_navigation",
+                executable="frontiers",
+                name="frontiers",
+                **common,
+            )
+        )
     else:
         # Identity map ─▶ odom. The robot therefore drifts against the map, because only the wheel odometry carries it
         # -- that is the deliberate state as long as there are no scans.
@@ -152,7 +182,12 @@ def _setup(context, *args, **kwargs):
                 package="tf2_ros",
                 executable="static_transform_publisher",
                 name="map_to_odom_identity",
-                arguments=["--frame-id", "map", "--child-frame-id", "odom"],
+                arguments=[
+                    "--frame-id",
+                    "map",
+                    "--child-frame-id",
+                    "odom",
+                ],
                 **common,
             )
         )
@@ -187,10 +222,31 @@ def _setup(context, *args, **kwargs):
 def generate_launch_description():
     return LaunchDescription(
         [
-            DeclareLaunchArgument("namespace", description="the robot's namespace, robot.yaml's system.ros2.namespace"),
-            DeclareLaunchArgument("localization", default_value="none", choices=["none", "amcl", "slam"]),
-            DeclareLaunchArgument("map", default_value="empty_room.yaml"),
-            DeclareLaunchArgument("use_sim_time", default_value="false", choices=["true", "false"]),
+            DeclareLaunchArgument(
+                "namespace",
+                description="the robot's namespace, robot.yaml's system.ros2.namespace",
+            ),
+            DeclareLaunchArgument(
+                "localization",
+                default_value="none",
+                choices=[
+                    "none",
+                    "amcl",
+                    "slam",
+                ],
+            ),
+            DeclareLaunchArgument(
+                "map",
+                default_value="empty_room.yaml",
+            ),
+            DeclareLaunchArgument(
+                "use_sim_time",
+                default_value="false",
+                choices=[
+                    "true",
+                    "false",
+                ],
+            ),
             OpaqueFunction(function=_setup),
         ]
     )

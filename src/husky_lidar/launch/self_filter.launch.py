@@ -19,9 +19,14 @@ from husky_lidar import RESPAWN_DELAY_S, wiring
 def generate_launch_description():
     return LaunchDescription(
         [
-            DeclareLaunchArgument("namespace", description="the robot's namespace, robot.yaml's system.ros2.namespace"),
             DeclareLaunchArgument(
-                "use_sim_time", default_value="false", description="the plant's clock, which stamps the points"
+                "namespace",
+                description="the robot's namespace, robot.yaml's system.ros2.namespace",
+            ),
+            DeclareLaunchArgument(
+                "use_sim_time",
+                default_value="false",
+                description="the plant's clock, which stamps the points",
             ),
             Node(
                 package="husky_lidar",

@@ -10,7 +10,10 @@ from launch_ros.actions import Node
 def generate_launch_description():
     return LaunchDescription(
         [
-            DeclareLaunchArgument("namespace", description="the robot's namespace, robot.yaml's system.ros2.namespace"),
+            DeclareLaunchArgument(
+                "namespace",
+                description="the robot's namespace, robot.yaml's system.ros2.namespace",
+            ),
             Node(
                 package="husky_navigation",
                 executable="arm_drive_lock",

@@ -91,7 +91,10 @@ def _setup(context, *args, **kwargs):
 def generate_launch_description():
     return LaunchDescription(
         [
-            DeclareLaunchArgument("namespace", description="the robot's namespace, robot.yaml's system.ros2.namespace"),
+            DeclareLaunchArgument(
+                "namespace",
+                description="the robot's namespace, robot.yaml's system.ros2.namespace",
+            ),
             DeclareLaunchArgument(
                 "model",
                 default_value=models.DEFAULT_MODEL,
@@ -99,7 +102,9 @@ def generate_launch_description():
                 description="the lidar model (husky_lidar.models), robot.yaml's lidar_model on the robot",
             ),
             DeclareLaunchArgument(
-                "pcap", default_value="", description="an rslidar_sdk recording of that model. Empty = the device."
+                "pcap",
+                default_value="",
+                description="an rslidar_sdk recording of that model. Empty = the device.",
             ),
             OpaqueFunction(function=_setup),
         ]

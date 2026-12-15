@@ -26,14 +26,19 @@ from husky_navigation import wiring
 def generate_launch_description():
     return LaunchDescription(
         [
-            DeclareLaunchArgument("namespace", description="the robot's namespace, robot.yaml's system.ros2.namespace"),
+            DeclareLaunchArgument(
+                "namespace",
+                description="the robot's namespace, robot.yaml's system.ros2.namespace",
+            ),
             DeclareLaunchArgument(
                 "lidar_model",
                 default_value=models.DEFAULT_MODEL,
                 description="the lidar model (husky_lidar.models), robot.yaml's lidar_model on the robot",
             ),
             DeclareLaunchArgument(
-                "pcap", default_value="", description="the path of a recording of that model. Empty = the device."
+                "pcap",
+                default_value="",
+                description="the path of a recording of that model. Empty = the device.",
             ),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(str(LAUNCH_PATH)),

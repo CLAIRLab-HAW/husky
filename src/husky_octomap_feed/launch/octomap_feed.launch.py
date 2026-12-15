@@ -23,7 +23,10 @@ CAMERA = "/sensors/camera_0"
 def generate_launch_description():
     return LaunchDescription(
         [
-            DeclareLaunchArgument("namespace", description="the robot's namespace, robot.yaml's system.ros2.namespace"),
+            DeclareLaunchArgument(
+                "namespace",
+                description="the robot's namespace, robot.yaml's system.ros2.namespace",
+            ),
             Node(
                 package="husky_octomap_feed",
                 executable="octomap_feed",

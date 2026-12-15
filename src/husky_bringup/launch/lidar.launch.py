@@ -17,8 +17,14 @@ from husky_navigation import SCAN_LAUNCH_PATH
 def generate_launch_description():
     return LaunchDescription(
         [
-            DeclareLaunchArgument("namespace", description="the robot's namespace, robot.yaml's system.ros2.namespace"),
-            DeclareLaunchArgument("lidar_model", description="the lidar model (husky_lidar.models), robot.yaml's"),
+            DeclareLaunchArgument(
+                "namespace",
+                description="the robot's namespace, robot.yaml's system.ros2.namespace",
+            ),
+            DeclareLaunchArgument(
+                "lidar_model",
+                description="the lidar model (husky_lidar.models), robot.yaml's",
+            ),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(str(SCAN_LAUNCH_PATH)),
                 launch_arguments={"lidar_model": LaunchConfiguration("lidar_model")}.items(),
