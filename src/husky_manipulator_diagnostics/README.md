@@ -9,21 +9,28 @@ in the module docstrings.
 | Module | What it holds |
 |---|---|
 | `verdict.py` | the levels, `Verdict`, and the `display=inactive` convention for "out of service, not broken" |
-| `arm.py` | robot/safety mode in plain text, powered or off on purpose, verdicts for mode, link, joints, controllers |
-| `gripper.py` | the bridge's JSON state, the tool-signal check, the gripper's verdict and summary |
+| `values.py` | how a value reads: a string, `unknown` where there is nothing to say |
+| `arm.py` | `RobotMode`/`SafetyMode`, powered or off, verdict and values of mode, link, joints, controllers |
+| `gripper.py` | the bridge's JSON state, the tool-signal check, the gripper's verdict, values and summary |
 | `node.py` | the ROS node: subscriptions, `list_controllers` polling, one `DiagnosticArray` at `rate_hz` |
 
-`verdict`, `arm` and `gripper` import no ROS, so the tests run on the workstation. The status names
-(`manipulator_diagnostics: Arm Mode` and the four others) are what `setup/config/robot.yaml`'s analyzers and the
-Cockpit panel match on; the node name `manipulator_diagnostics` is their prefix.
+Every status is one ROS-free function returning its verdict and its values; `node.py` only gathers the inputs and
+wraps the result in a `DiagnosticStatus`. So the tests cover everything but the subscriptions, on the workstation.
+
+The status names (`manipulator_diagnostics: Arm Mode` and the four others) are what `setup/config/robot.yaml`'s
+analyzers and the Cockpit panel match on; the node name `manipulator_diagnostics` is their prefix.
 
 ## Build and run
 
 ```bash
 cd ~/husky && colcon build --packages-select husky_manipulator_diagnostics
 python3 -m husky_manipulator_diagnostics.node --ros-args \
-    -p manipulator_ns:=/a200_0553/manipulators -p diagnostics_topic:=/a200_0553/diagnostics
+    -p manipulator_ns:=/a200_0553/manipulators -p diagnostics_topic:=/a200_0553/diagnostics \
+    -p robot_ip:=192.168.131.40
 ```
+
+`manipulator_ns`, `diagnostics_topic` and `robot_ip` (the UR control box) are required; the node refuses to start
+without them. `required_controllers` defaults to the broadcasters and `<arm_prefix>joint_trajectory_controller`.
 
 On the robot `clearpath-custom-manipulator-diagnostics.service` starts it (husky/setup's installer, optional step),
 hung off `clearpath-manipulators` so it restarts with the arm driver. Operation and checks:

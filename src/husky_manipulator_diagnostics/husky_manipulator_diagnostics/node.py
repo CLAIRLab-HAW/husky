@@ -28,12 +28,12 @@ Delivered statuses, each prefixed with the node name as the analyzer expects it:
 Invocation (service clearpath-custom-manipulator-diagnostics, see the installer)::
 
     python3 -m husky_manipulator_diagnostics.node --ros-args \
-        -p manipulator_ns:=/<ns>/manipulators -p diagnostics_topic:=/<ns>/diagnostics
+        -p manipulator_ns:=/<ns>/manipulators -p diagnostics_topic:=/<ns>/diagnostics -p robot_ip:=<arm IP>
 
-Both are required and absolute: the node keeps its name outside the robot's namespace, where the analyzer finds it.
+All three are required, the first two absolute: the node keeps its name outside the robot's namespace, where the
+analyzer finds it.
 """
 
-import math
 import time
 from collections import deque
 
@@ -46,17 +46,14 @@ from sensor_msgs.msg import JointState
 from std_msgs.msg import Bool, String
 
 from .arm import (
-    arm_control_level,
-    arm_controllers_level,
+    arm_control_status,
+    arm_controllers_status,
     arm_is_off,
-    arm_is_powered,
-    arm_joints_level,
-    arm_mode_level,
-    robot_mode_name,
-    safety_mode_name,
+    arm_joints_status,
+    arm_mode_status,
 )
-from .gripper import GRIPPER_COMMANDS, gripper_level, gripper_signal_valid, gripper_summary, parse_bridge_state
-from .verdict import DISPLAY_INACTIVE, DISPLAY_KEY, ERROR, OK, STALE, Verdict
+from .gripper import gripper_status, parse_bridge_state
+from .verdict import DISPLAY_INACTIVE, DISPLAY_KEY, ERROR, Verdict
 
 # Optional dependencies: if one is missing, ONLY the affected status drops out (with plain text), the rest keeps
 # running.  That keeps the node startable on a robot without the RG6 workspace.
@@ -121,9 +118,11 @@ class ManipulatorDiagnostics(Node):
         self.diagnostics_topic = self.declare_parameter("diagnostics_topic", "").value
         if not ns.startswith("/") or not self.diagnostics_topic.startswith("/"):
             raise ValueError("manipulator_ns and diagnostics_topic are required, absolute, under the robot's namespace")
+        self.robot_ip = self.declare_parameter("robot_ip", "").value
+        if not self.robot_ip:
+            raise ValueError("robot_ip is required: the UR control box's address")
         self.rate_hz = float(self.declare_parameter("rate_hz", 1.0).value)
         self.arm_prefix = self.declare_parameter("arm_prefix", "arm_0_").value
-        self.robot_ip = self.declare_parameter("robot_ip", "192.168.131.40").value
         # The joint_state stream runs at 125 Hz; 2 s of tolerance covers a zenoh hiccup without masking a real
         # breakdown.
         self.js_timeout = float(self.declare_parameter("joint_state_timeout", 2.0).value)
@@ -138,7 +137,11 @@ class ManipulatorDiagnostics(Node):
         self.required_controllers = list(
             self.declare_parameter(
                 "required_controllers",
-                ["joint_state_broadcaster", "arm_0_joint_trajectory_controller", "io_and_status_controller"],
+                [
+                    "joint_state_broadcaster",
+                    f"{self.arm_prefix}joint_trajectory_controller",
+                    "io_and_status_controller",
+                ],
             ).value
         )
         self.controller_poll_s = float(self.declare_parameter("controller_poll_period", 5.0).value)
@@ -297,145 +300,54 @@ class ManipulatorDiagnostics(Node):
 
     def _arm_mode_status(self):
         if RobotMode is None:
-            return self._status(
-                "Arm Mode", Verdict(ERROR, f"ur_dashboard_msgs missing ({UR_MSGS_ERROR})"), self.arm_hardware_id, {}
-            )
-        verdict = arm_mode_level(self._robot_mode, self._safety_mode)
-        powered = arm_is_powered(self._robot_mode)
-        return self._status(
-            "Arm Mode",
-            verdict,
-            self.arm_hardware_id,
-            {
-                "robot_mode": robot_mode_name(self._robot_mode),
-                "robot_mode_id": self._robot_mode,
-                "safety_mode": safety_mode_name(self._safety_mode),
-                "safety_mode_id": self._safety_mode,
-                # Derived for the UI: co-decides the gripper display.
-                "arm_powered": ("unknown" if powered is None else str(powered).lower()),
-                "robot_ip": self.robot_ip,
-            },
-        )
+            verdict, values = Verdict(ERROR, f"ur_dashboard_msgs missing ({UR_MSGS_ERROR})"), {}
+        else:
+            verdict, values = arm_mode_status(self._robot_mode, self._safety_mode, self.robot_ip)
+        return self._status("Arm Mode", verdict, self.arm_hardware_id, values)
 
     def _arm_control_status(self):
-        age = self._joint_state_age()
-        verdict = arm_control_level(self._program_running, age, self.js_timeout, arm_off=self._arm_off())
-        return self._status(
-            "Arm Control",
-            verdict,
-            self.arm_hardware_id,
-            {
-                "external_control": {True: "running", False: "stopped", None: "unknown"}[self._program_running],
-                "joint_state_rate_hz": f"{self._joint_state_rate():.1f}",
-                "joint_state_age_s": "never" if age is None else f"{age:.2f}",
-                "joint_state_timeout_s": f"{self.js_timeout:.1f}",
-                "motion_interface": ("live" if age is not None and age <= self.js_timeout else "dead"),
-            },
+        verdict, values = arm_control_status(
+            self._program_running,
+            self._joint_state_age(),
+            self.js_timeout,
+            self._joint_state_rate(),
+            arm_off=self._arm_off(),
         )
+        return self._status("Arm Control", verdict, self.arm_hardware_id, values)
 
     def _arm_joints_status(self):
-        age = self._joint_state_age()
-        arm_off = self._arm_off()
-        verdict = arm_joints_level(len(self._joints), age, self.js_timeout, arm_off=arm_off)
-        if verdict.level == STALE:
-            return self._status(
-                "Arm Joints",
-                verdict,
-                self.arm_hardware_id,
-                {"joints": "", "joint_state_age_s": "never" if age is None else f"{age:.2f}"},
-            )
-
-        values = {"joints": ", ".join(self._joints)}
-        moving = False
-        for short, (pos, vel, eff) in self._joints.items():
-            values[f"{short}_rad"] = f"{pos:.4f}"
-            values[f"{short}_deg"] = f"{math.degrees(pos):.1f}"
-            values[f"{short}_vel_rad_s"] = f"{vel:.4f}"
-            if math.isfinite(eff):
-                values[f"{short}_effort"] = f"{eff:.2f}"
-            if math.isfinite(vel) and abs(vel) > self.motion_eps:
-                moving = True
-        # On an unpowered arm the velocity is pure noise -- the statement about motion would be made up.
-        values["moving"] = "unknown" if arm_off else str(moving).lower()
-        values["rate_hz"] = f"{self._joint_state_rate():.1f}"
-        if not arm_off:
-            verdict = Verdict(verdict.level, f"{verdict.message}, " + ("moving" if moving else "at rest"))
+        verdict, values = arm_joints_status(
+            self._joints,
+            self._joint_state_age(),
+            self.js_timeout,
+            self._joint_state_rate(),
+            self.motion_eps,
+            arm_off=self._arm_off(),
+        )
         return self._status("Arm Joints", verdict, self.arm_hardware_id, values)
 
     def _arm_controllers_status(self):
         if ListControllers is None:
-            return self._status(
-                "Arm Controllers",
-                Verdict(ERROR, f"controller_manager_msgs missing ({CM_MSGS_ERROR})"),
-                self.arm_hardware_id,
-                {},
+            verdict, values = Verdict(ERROR, f"controller_manager_msgs missing ({CM_MSGS_ERROR})"), {}
+        else:
+            verdict, values = arm_controllers_status(
+                self._controllers, self.required_controllers, arm_off=self._arm_off()
             )
-        verdict = arm_controllers_level(self._controllers, self.required_controllers, arm_off=self._arm_off())
-        values = {"required": ", ".join(self.required_controllers)}
-        if self._controllers:
-            values.update(self._controllers)
-            active = [n for n, s in self._controllers.items() if s == "active" and n not in self.required_controllers]
-            values["active_optional"] = ", ".join(sorted(active)) or "-"
         return self._status("Arm Controllers", verdict, self.arm_hardware_id, values)
 
     def _gripper_status(self):
-        """Two sources, deliberately kept apart.
-
-        The STATE (width, busy, grip_detected) comes from the bridge and thus from the device itself.  The VOLTAGES
-        AI2/AI3 come from ``tool_data`` and answer a different question: is there any supply at the tool connector
-        at all?  Merging them here would make the AI2 curve -- mis-calibrated by up to 17 mm (R19) -- a width
-        source.
-        """
-        unknown = "unknown"
-        age = self._age(self._gripper_time)
-        state = self._gripper
         tool = self._tool
-        dead = self.dead_input_threshold
-        width_raw = None if tool is None else float(tool.analog_input2)
-        force_raw = None if tool is None else float(tool.analog_input3)
-        # Base validity exclusively on the analog signal: it is the only HARDWARE feedback about the tool supply.
-        valid = gripper_signal_valid(width_raw, force_raw, dead)
-        verdict = gripper_level(age, self.gripper_timeout, valid, self._robot_mode, width_raw, dead)
-        if state is None:
-            return self._status(
-                "Gripper",
-                verdict,
-                self.gripper_hardware_id,
-                {"state_age_s": "never", "width_raw_v": (unknown if width_raw is None else f"{width_raw:.3f}")},
-            )
-
-        width = state["width_m"] if valid else None
-        if verdict.level == OK and not verdict.inactive:
-            verdict = Verdict(
-                verdict.level, gripper_summary(width, state["grip_detected"], state["busy"], self.stroke_m)
-            )
-        last = state["last_command"]
-        values = {
-            "width_m": unknown if width is None else f"{width:.4f}",
-            "width_mm": unknown if width is None else f"{width * 1000.0:.1f}",
-            "width_percent": (
-                unknown if width is None or self.stroke_m <= 0.0 else f"{100.0 * width / self.stroke_m:.0f}"
-            ),
-            "stroke_mm": f"{self.stroke_m * 1000.0:.0f}",
-            # Always show the raw values: they are the diagnosis itself. They do NOT come from the same source as
-            # the width -- which is what makes them useful as a cross-check.
-            "width_raw_v": unknown if width_raw is None else f"{width_raw:.3f}",
-            "force_raw_v": unknown if force_raw is None else f"{force_raw:.3f}",
-            "signal_valid": str(valid).lower(),
-            "dead_input_threshold_v": f"{dead:.2f}",
-            # Without tool voltage the device reports nothing trustworthy either.
-            "grip_detected": (
-                unknown if not valid or state["grip_detected"] is None else str(state["grip_detected"]).lower()
-            ),
-            "busy": (unknown if not valid or state["busy"] is None else str(state["busy"]).lower()),
-            # Device status, straight from the endpoint (rg_get_status / rg_get_safety_failed).
-            "device_status": (unknown if state["status"] is None else str(state["status"])),
-            "safety_failed": (unknown if state["safety_failed"] is None else str(state["safety_failed"]).lower()),
-            "last_command": (unknown if last is None else GRIPPER_COMMANDS.get(last, str(last))),
-            # REAL hardware feedback: the measured voltage, not a commanded setpoint.
-            "tool_output_voltage_v": (unknown if tool is None else f"{float(tool.tool_output_voltage):.0f}"),
-            "state_age_s": f"{age:.2f}",
-        }
+        verdict, values = gripper_status(
+            self._gripper,
+            self._age(self._gripper_time),
+            self.gripper_timeout,
+            None if tool is None else float(tool.analog_input2),
+            None if tool is None else float(tool.analog_input3),
+            None if tool is None else float(tool.tool_output_voltage),
+            self._robot_mode,
+            self.stroke_m,
+            self.dead_input_threshold,
+        )
         return self._status("Gripper", verdict, self.gripper_hardware_id, values)
 
     def _tick(self) -> None:

@@ -1,55 +1,74 @@
 """The UR5 side: robot_mode/safety_mode in plain text, whether the arm is powered or off on purpose, and the
 verdicts for its mode, its motion link, its joints and its controllers.  ROS-free."""
 
+import math
+from enum import IntEnum  # noqa: TID251 -- ur_dashboard_msgs ints, never serialized; no clair on the robot
+
+from .values import UNKNOWN, age_text, flag
 from .verdict import ERROR, OK, STALE, WARN, Verdict, inactive
 
-# The ur_dashboard_msgs/RobotMode and SafetyMode values in plain text, duplicated here so the evaluation and its tests
-# run without ROS; the node receives only the integers.
-ROBOT_MODE_NAMES = {
-    -1: "NO_CONTROLLER",
-    0: "DISCONNECTED",
-    1: "CONFIRM_SAFETY",
-    2: "BOOTING",
-    3: "POWER_OFF",
-    4: "POWER_ON",
-    5: "IDLE",
-    6: "BACKDRIVE",
-    7: "RUNNING",
-    8: "UPDATING_FIRMWARE",
+
+# The ur_dashboard_msgs/RobotMode and SafetyMode values, duplicated here so the evaluation and its tests run without
+# ROS; the node receives only the integers.
+class RobotMode(IntEnum):
+    NO_CONTROLLER = -1
+    DISCONNECTED = 0
+    CONFIRM_SAFETY = 1
+    BOOTING = 2
+    POWER_OFF = 3
+    POWER_ON = 4
+    IDLE = 5
+    BACKDRIVE = 6
+    RUNNING = 7
+    UPDATING_FIRMWARE = 8
+
+
+class SafetyMode(IntEnum):
+    NORMAL = 1
+    REDUCED = 2
+    PROTECTIVE_STOP = 3
+    RECOVERY = 4
+    SAFEGUARD_STOP = 5
+    SYSTEM_EMERGENCY_STOP = 6
+    ROBOT_EMERGENCY_STOP = 7
+    VIOLATION = 8
+    FAULT = 9
+    VALIDATE_JOINT_ID = 10
+    UNDEFINED_SAFETY_MODE = 11
+
+
+#: Safety states that require intervention ─▶ ERROR.
+SAFETY_ERROR = {
+    SafetyMode.PROTECTIVE_STOP,
+    SafetyMode.SAFEGUARD_STOP,
+    SafetyMode.SYSTEM_EMERGENCY_STOP,
+    SafetyMode.ROBOT_EMERGENCY_STOP,
+    SafetyMode.VIOLATION,
+    SafetyMode.FAULT,
+}
+#: Safety states that restrict operation ─▶ WARN.
+SAFETY_WARN = {
+    SafetyMode.REDUCED,
+    SafetyMode.RECOVERY,
+    SafetyMode.VALIDATE_JOINT_ID,
+    SafetyMode.UNDEFINED_SAFETY_MODE,
 }
 
-SAFETY_MODE_NAMES = {
-    1: "NORMAL",
-    2: "REDUCED",
-    3: "PROTECTIVE_STOP",
-    4: "RECOVERY",
-    5: "SAFEGUARD_STOP",
-    6: "SYSTEM_EMERGENCY_STOP",
-    7: "ROBOT_EMERGENCY_STOP",
-    8: "VIOLATION",
-    9: "FAULT",
-    10: "VALIDATE_JOINT_ID",
-    11: "UNDEFINED_SAFETY_MODE",
+#: An e-stop can NOT be released by software ─▶ its own plain-text message.
+SAFETY_ESTOP = {SafetyMode.SYSTEM_EMERGENCY_STOP, SafetyMode.ROBOT_EMERGENCY_STOP}
+
+#: No connection to the control box, confirmation at the teach pendant required, or still booting ─▶ ERROR.
+ARM_UNREACHABLE_MODES = {
+    RobotMode.NO_CONTROLLER,
+    RobotMode.DISCONNECTED,
+    RobotMode.CONFIRM_SAFETY,
+    RobotMode.BOOTING,
 }
 
-# Safety states that require intervention ─▶ ERROR.
-SAFETY_ERROR = {3, 5, 6, 7, 8, 9}
-# Safety states that restrict operation ─▶ WARN.
-SAFETY_WARN = {2, 4, 10, 11}
-
-# An e-stop can NOT be released by software ─▶ its own plain-text message.
-SAFETY_ESTOP = {6, 7}
-
-
-# robot_mode values in which the arm is powered -- and in which the 24 V tool supply of the RG6 CAN therefore be present
-# at all (the gripper hangs off the UR tool connector).  BACKDRIVE (freedrive) counts: motors unpowered, but controller
-# and tool connector supplied.
-ARM_POWERED_MODES = {4, 5, 6, 7}  # POWER_ON, IDLE, BACKDRIVE, RUNNING
-
-# POWER_OFF is an OPERATOR DECISION, not an error.  What follows from it -- no external control, no trustworthy joint
-# values, an unpowered gripper -- is reported as "out of service" (grey), not as a warning, just as the manipulators
-# watchdog runs no recovery at POWER_OFF.
-ARM_OFF_MODE = 3  # POWER_OFF
+#: robot_mode values in which the arm is powered -- and in which the 24 V tool supply of the RG6 CAN therefore be
+#: present at all (the gripper hangs off the UR tool connector).  BACKDRIVE (freedrive) counts: motors unpowered, but
+#: controller and tool connector supplied.
+ARM_POWERED_MODES = {RobotMode.POWER_ON, RobotMode.IDLE, RobotMode.BACKDRIVE, RobotMode.RUNNING}
 
 
 def arm_is_powered(robot_mode):
@@ -60,21 +79,31 @@ def arm_is_powered(robot_mode):
 
 
 def arm_is_off(robot_mode):
-    """Switched off on purpose (POWER_OFF)? ─▶ bool."""
-    return robot_mode == ARM_OFF_MODE
+    """Switched off on purpose (POWER_OFF)? ─▶ bool.
+
+    POWER_OFF is an OPERATOR DECISION, not an error.  What follows from it -- no external control, no trustworthy joint
+    values, an unpowered gripper -- is reported as "out of service" (grey), not as a warning, just as the manipulators
+    watchdog runs no recovery at POWER_OFF.
+    """
+    return robot_mode == RobotMode.POWER_OFF
 
 
-def robot_mode_name(mode):
+def _mode_name(modes, mode):
     """Int ─▶ plain text, unknown values stay readable."""
     if mode is None:
         return "UNKNOWN"
-    return ROBOT_MODE_NAMES.get(mode, f"UNKNOWN({mode})")
+    try:
+        return modes(mode).name
+    except ValueError:
+        return f"UNKNOWN({mode})"
+
+
+def robot_mode_name(mode):
+    return _mode_name(RobotMode, mode)
 
 
 def safety_mode_name(mode):
-    if mode is None:
-        return "UNKNOWN"
-    return SAFETY_MODE_NAMES.get(mode, f"UNKNOWN({mode})")
+    return _mode_name(SafetyMode, mode)
 
 
 def arm_mode_level(robot_mode, safety_mode):
@@ -93,18 +122,16 @@ def arm_mode_level(robot_mode, safety_mode):
         return Verdict(ERROR, f"emergency stop active ({sm}) - releasable only physically")
     if safety_mode in SAFETY_ERROR:
         return Verdict(ERROR, f"safety stop: {sm} (robot_mode {rm})")
-    if robot_mode is not None and robot_mode < 3:
-        # NO_CONTROLLER / DISCONNECTED / CONFIRM_SAFETY: no connection to the control box, or confirmation at the teach
-        # pendant required.
+    if robot_mode in ARM_UNREACHABLE_MODES:
         return Verdict(ERROR, f"arm not reachable: {rm}")
     if safety_mode in SAFETY_WARN:
         return Verdict(WARN, f"safety restricted: {sm} (robot_mode {rm})")
-    if robot_mode == 7:
+    if robot_mode == RobotMode.RUNNING:
         return Verdict(OK, f"{rm}, safety {sm}")
     if arm_is_off(robot_mode):
-        # Switched off on purpose ─▶ grey, no warning (see ARM_OFF_MODE).
+        # Switched off on purpose ─▶ grey, no warning (see arm_is_off).
         return inactive(f"arm switched off ({rm})")
-    # BOOTING / POWER_ON / IDLE / BACKDRIVE / UPDATING_FIRMWARE: a transitional or special state in which the arm is not
+    # POWER_ON / IDLE / BACKDRIVE / UPDATING_FIRMWARE: a transitional or special state in which the arm is not
     # ready to be driven from ROS.
     return Verdict(WARN, f"not ready to drive: {rm} (safety {sm})")
 
@@ -182,3 +209,67 @@ def arm_controllers_level(controllers, required, arm_off=False):
     if arm_off:
         return inactive(f"{summary} (arm switched off)")
     return Verdict(OK, summary)
+
+
+def arm_mode_status(robot_mode, safety_mode, robot_ip):
+    """The Arm Mode status ─▶ (Verdict, values)."""
+    powered = arm_is_powered(robot_mode)
+    return arm_mode_level(robot_mode, safety_mode), {
+        "robot_mode": robot_mode_name(robot_mode),
+        "robot_mode_id": robot_mode,
+        "safety_mode": safety_mode_name(safety_mode),
+        "safety_mode_id": safety_mode,
+        # Derived for the UI: co-decides the gripper display.
+        "arm_powered": flag(powered),
+        "robot_ip": robot_ip,
+    }
+
+
+def arm_control_status(program_running, joint_state_age, timeout, rate_hz, arm_off=False):
+    """The Arm Control status ─▶ (Verdict, values)."""
+    live = joint_state_age is not None and joint_state_age <= timeout
+    return arm_control_level(program_running, joint_state_age, timeout, arm_off=arm_off), {
+        "external_control": {True: "running", False: "stopped", None: UNKNOWN}[program_running],
+        "joint_state_rate_hz": f"{rate_hz:.1f}",
+        "joint_state_age_s": age_text(joint_state_age),
+        "joint_state_timeout_s": f"{timeout:.1f}",
+        "motion_interface": "live" if live else "dead",
+    }
+
+
+def arm_joints_status(joints, joint_state_age, timeout, rate_hz, motion_eps, arm_off=False):
+    """The Arm Joints status ─▶ (Verdict, values).
+
+    :param joints: short joint name ─▶ (position, velocity, effort), NaN where the message had none.
+    :param motion_eps: the velocity [rad/s] above which a joint counts as moving.
+    """
+    verdict = arm_joints_level(len(joints), joint_state_age, timeout, arm_off=arm_off)
+    if verdict.level == STALE:
+        return verdict, {"joints": "", "joint_state_age_s": age_text(joint_state_age)}
+
+    values = {"joints": ", ".join(joints)}
+    moving = False
+    for short, (pos, vel, eff) in joints.items():
+        values[f"{short}_rad"] = f"{pos:.4f}"
+        values[f"{short}_deg"] = f"{math.degrees(pos):.1f}"
+        values[f"{short}_vel_rad_s"] = f"{vel:.4f}"
+        if math.isfinite(eff):
+            values[f"{short}_effort"] = f"{eff:.2f}"
+        if math.isfinite(vel) and abs(vel) > motion_eps:
+            moving = True
+    # On an unpowered arm the velocity is pure noise -- the statement about motion would be made up.
+    values["moving"] = UNKNOWN if arm_off else flag(moving)
+    values["rate_hz"] = f"{rate_hz:.1f}"
+    if not arm_off:
+        verdict = verdict._replace(message=f"{verdict.message}, " + ("moving" if moving else "at rest"))
+    return verdict, values
+
+
+def arm_controllers_status(controllers, required, arm_off=False):
+    """The Arm Controllers status ─▶ (Verdict, values)."""
+    values = {"required": ", ".join(required)}
+    if controllers:
+        values.update(controllers)
+        active = [n for n, s in controllers.items() if s == "active" and n not in required]
+        values["active_optional"] = ", ".join(sorted(active)) or "-"
+    return arm_controllers_level(controllers, required, arm_off=arm_off), values

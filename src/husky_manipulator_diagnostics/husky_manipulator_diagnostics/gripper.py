@@ -4,11 +4,8 @@ verdict and summary.  ROS-free."""
 import json
 
 from .arm import arm_is_off, arm_is_powered, robot_mode_name
+from .values import age_text, flag, number, text
 from .verdict import ERROR, OK, WARN, Verdict, inactive
-
-# What went to the gripper last.  The bridge sends the plain text directly (rg6_grip_bridge.COMMAND_*); the numeric
-# values are translated along so that archived recordings stay readable.
-GRIPPER_COMMANDS = {0: "NONE", 1: "OPEN", 2: "CLOSE", 3: "GRIP"}
 
 #: Fields that ``rg6_grip_bridge.status_payload`` delivers, with the type they
 #: must have.  What is missing becomes None -- a bridge that does not send a
@@ -124,3 +121,45 @@ def gripper_summary(width_m, grip_detected, busy, stroke_m):
     else:
         state = "part open"
     return f"{state}, {mm:.0f}mm ({pct:.0f}%)"
+
+
+def gripper_status(state, state_age, timeout, width_raw, force_raw, tool_voltage, robot_mode, stroke_m, dead_threshold):
+    """The Gripper status ─▶ (Verdict, values).
+
+    Two sources, deliberately kept apart.  The STATE (width, busy, grip_detected) comes from the bridge and thus from
+    the device itself.  The VOLTAGES AI2/AI3 come from ``tool_data`` and answer whether there is any supply at the
+    tool connector at all; merging them would make the AI2 curve, mis-calibrated by up to 17 mm (R19), a width source.
+
+    :param state: the last :func:`parse_bridge_state` result, or None before the first.
+    :param width_raw: AI2 [V], None without ``tool_data``; ``force_raw`` is AI3, ``tool_voltage`` the measured supply.
+    """
+    # Validity rests on the analog signal alone: it is the only HARDWARE feedback about the tool supply.
+    valid = gripper_signal_valid(width_raw, force_raw, dead_threshold)
+    verdict = gripper_level(state_age, timeout, valid, robot_mode, width_raw, dead_threshold)
+    if state is None:
+        return verdict, {"state_age_s": age_text(state_age), "width_raw_v": number(width_raw, ".3f")}
+
+    width = state["width_m"] if valid else None
+    if verdict.level == OK and not verdict.inactive:
+        verdict = verdict._replace(message=gripper_summary(width, state["grip_detected"], state["busy"], stroke_m))
+    return verdict, {
+        "width_m": number(width, ".4f"),
+        "width_mm": number(None if width is None else width * 1000.0, ".1f"),
+        "width_percent": number(None if width is None or stroke_m <= 0.0 else 100.0 * width / stroke_m, ".0f"),
+        "stroke_mm": f"{stroke_m * 1000.0:.0f}",
+        # The raw values are the diagnosis itself, and a cross-check because they do NOT share the width's source.
+        "width_raw_v": number(width_raw, ".3f"),
+        "force_raw_v": number(force_raw, ".3f"),
+        "signal_valid": flag(valid),
+        "dead_input_threshold_v": f"{dead_threshold:.2f}",
+        # Without tool voltage the device reports nothing trustworthy either.
+        "grip_detected": flag(state["grip_detected"] if valid else None),
+        "busy": flag(state["busy"] if valid else None),
+        # Device status, straight from the endpoint (rg_get_status / rg_get_safety_failed).
+        "device_status": text(state["status"]),
+        "safety_failed": flag(state["safety_failed"]),
+        "last_command": text(state["last_command"]),
+        # REAL hardware feedback: the measured voltage, not a commanded setpoint.
+        "tool_output_voltage_v": number(tool_voltage, ".0f"),
+        "state_age_s": age_text(state_age),
+    }
