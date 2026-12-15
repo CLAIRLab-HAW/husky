@@ -14,8 +14,8 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
-#: How long a crashed feed waits before it comes back [s] -- the 5 s its former systemd unit gave it.
-RESPAWN_DELAY_S = 5.0
+from husky_launch import respawn, use_respawn_argument
+
 #: The wrist D435, under the robot's namespace (robot.yaml's camera_0).
 CAMERA = "/sensors/camera_0"
 
@@ -27,14 +27,14 @@ def generate_launch_description():
                 "namespace",
                 description="the robot's namespace, robot.yaml's system.ros2.namespace",
             ),
+            use_respawn_argument(),
             Node(
                 package="husky_octomap_feed",
                 executable="octomap_feed",
                 parameters=[
                     {"camera_ns": ParameterValue(["/", LaunchConfiguration("namespace"), CAMERA], value_type=str)}
                 ],
-                respawn=True,
-                respawn_delay=RESPAWN_DELAY_S,
+                **respawn(),
                 output="screen",
             ),
         ]

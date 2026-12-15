@@ -8,6 +8,7 @@ ROS 2 Jazzy packages, configuration and installer for the Clearpath Husky A200 `
 |---|---|---|
 | `src/husky_extras_description` | ament_cmake | URDF extras: sensor arch, tool, lidar mount, charging port |
 | `src/husky_bringup` | ament_cmake | Launch file for `platform.extras.launch`: the lidar chain |
+| `src/husky_launch` | ament_python | What the launch files declare alike: `use_respawn` and the respawn delay |
 | `src/husky_bt_joy` | ament_python | The phone as Bluetooth joystick: BlueZ pairing agent, its teleop chain |
 | `src/husky_manipulator_diagnostics` | ament_python | UR5 + RG6 as `diagnostic_msgs` for Cockpit/`diagnostics_agg` |
 | `src/husky_lidar` | ament_python | Lidar models (RS16, Qb2), driver configuration, topic names, self filter |
@@ -54,7 +55,7 @@ and installs the systemd units and the root-owned patcher copies. Details: [setu
 Manual build:
 
 ```bash
-cd ~/husky && colcon build --packages-select husky_extras_description husky_bringup husky_bt_joy \
+cd ~/husky && colcon build --packages-select husky_extras_description husky_bringup husky_launch husky_bt_joy \
   rs16_description qb2_description husky_lidar husky_navigation husky_ur_state husky_manipulator_diagnostics \
   husky_moveit_config
 ```

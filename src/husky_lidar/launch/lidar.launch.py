@@ -26,7 +26,8 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import ComposableNodeContainer, Node
 from launch_ros.descriptions import ComposableNode
 
-from husky_lidar import RESPAWN_DELAY_S, SELF_FILTER_LAUNCH_PATH, blickfeld_qb2, models, rslidar, wiring
+from husky_launch import respawn, use_respawn_argument
+from husky_lidar import SELF_FILTER_LAUNCH_PATH, blickfeld_qb2, models, rslidar, wiring
 
 
 def _rslidar(model: models.LidarModel, pcap: str | None, namespace: str) -> Node:
@@ -42,8 +43,7 @@ def _rslidar(model: models.LidarModel, pcap: str | None, namespace: str) -> Node
         namespace=namespace,
         parameters=[{"config_path": str(resolved)}],
         remappings=wiring.TF_REMAPS,
-        respawn=True,
-        respawn_delay=RESPAWN_DELAY_S,
+        **respawn(),
         output="screen",
     )
 
@@ -66,8 +66,7 @@ def _blickfeld_qb2(model: models.LidarModel, pcap: str | None, namespace: str) -
                 parameters=[blickfeld_qb2.parameters(model, namespace)],
             )
         ],
-        respawn=True,
-        respawn_delay=RESPAWN_DELAY_S,
+        **respawn(),
         output="screen",
     )
 
@@ -95,6 +94,7 @@ def generate_launch_description():
                 "namespace",
                 description="the robot's namespace, robot.yaml's system.ros2.namespace",
             ),
+            use_respawn_argument(),
             DeclareLaunchArgument(
                 "model",
                 default_value=models.DEFAULT_MODEL,

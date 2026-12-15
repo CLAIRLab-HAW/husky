@@ -29,6 +29,8 @@ from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 
+from husky_launch import respawn, use_respawn_argument
+
 #: Clearpath's namespace for the arms, under the robot's: every node here runs in it, so the helper's relative clients
 #: (dashboard_client/*, io_and_status_controller/*) resolve.
 MANIPULATORS = "manipulators"
@@ -52,6 +54,7 @@ def generate_launch_description():
                 "namespace",
                 description="the robot's namespace, robot.yaml's system.ros2.namespace",
             ),
+            use_respawn_argument(),
             DeclareLaunchArgument(
                 "dashboard_ns",
                 default_value="dashboard_client",
@@ -131,20 +134,8 @@ def generate_launch_description():
             # as well as the *_mode topics resolve. headless_mode ─▶ ExternalControl via
             # resend_robot_program instead of the dashboard play.
             #
-            # respawn=True: ur_robot_driver 3.7 (jazzy) has an upstream race in
-            # RobotStateHelper::setModeExecute ─▶ it uses the SHARED current_goal_handle_
-            # (not the local goal_handle parameter) for succeed()/abort(). If a second
-            # SetMode goal comes in while the first is still in the wait loop (e.g. a
-            # calibration/script prepare and auto_recover at the same time), goal #2
-            # overwrites current_goal_handle_; goal #1 then calls succeed() on the already
-            # succeeded goal #2 ─▶ rcl_action "invalid transition from SUCCEEDED with event
-            # SUCCEED" ─▶ std::terminate ─▶ SIGABRT (exit -6). The state change
-            # (POWER_OFF─▶RUNNING) had already gone through; only the follow-up succeed
-            # crashes the node. Without a respawn the helper stays dead ─▶ the set_mode
-            # action disappears ─▶ every subsequent prepare/recover fails ("set_mode action
-            # not available"). The respawn restarts it after about 2 s; the actual trigger
-            # (competing goals) is additionally shut off by auto_recover:=false (no more
-            # parallel watcher recoveries).
+            # Respawns after 2 s, sooner than the rest: ur_robot_driver's RobotStateHelper aborts (SIGABRT) when two
+            # SetMode goals overlap, and without it the set_mode action is gone for every later prepare/recover.
             Node(
                 package="ur_robot_driver",
                 executable="robot_state_helper",
@@ -152,8 +143,7 @@ def generate_launch_description():
                 namespace=manipulators,
                 output="screen",
                 emulate_tty=True,
-                respawn=True,
-                respawn_delay=2.0,
+                **respawn(delay_s=2.0),
                 parameters=[{"robot_ip": robot_ip, "headless_mode": headless_mode}],
             ),
             # Thin adapter: the familiar Trigger API ─▶ SetMode action of the helper.

@@ -1014,7 +1014,8 @@ fi
 
 # --- build husky (as the real user, not root) -------------------------------
 # One colcon workspace: husky_extras_description (the file robot.yaml's platform.extras.urdf.path names, with the arch
-# meshes), husky_bringup and husky_bt_joy (the launches robot.yaml's platform.extras.launch starts),
+# meshes), husky_bringup and husky_bt_joy (the launches robot.yaml's platform.extras.launch starts), husky_launch
+# (what the launch files declare alike),
 # rs16_description and qb2_description (the two lidars' macros; both built, so that switching the model in robot.yaml
 # needs no build), husky_lidar and husky_navigation (the lidar's driver configuration, self filter and scan),
 # husky_ur_state and husky_manipulator_diagnostics (the nodes of two custom units), husky_octomap_feed (another
@@ -1029,7 +1030,7 @@ if [ "$DO_HUSKY" -eq 1 ]; then
     echo ">>> Building ${HUSKY_WS} (colcon, user ${REAL_USER})"
     sudo -u "$REAL_USER" env HOME="$USER_HOME" bash -lc \
         "source '$ROS_SETUP' && cd '$HUSKY_WS' && colcon build --packages-select husky_extras_description \
-         husky_bringup husky_bt_joy rs16_description qb2_description husky_lidar husky_navigation \
+         husky_bringup husky_launch husky_bt_joy rs16_description qb2_description husky_lidar husky_navigation \
          husky_ur_state husky_manipulator_diagnostics husky_octomap_feed" \
         || echo "    WARN: colcon build failed - package://husky_extras_description stays unresolvable (arch without a" \
                 "mesh), and clearpath-platform-extras finds no husky_bringup (no lidar)."

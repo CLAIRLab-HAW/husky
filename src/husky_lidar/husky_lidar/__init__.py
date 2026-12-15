@@ -27,8 +27,3 @@ def share() -> Path:
 LAUNCH_PATH = share() / "launch" / "lidar.launch.py"
 #: The launch that starts the self filter alone, the one place its names are mapped onto :mod:`husky_lidar.wiring`.
 SELF_FILTER_LAUNCH_PATH = share() / "launch" / "self_filter.launch.py"
-
-#: How long a crashed driver, filter or scan waits before it comes back [s].  On the robot the launches run under
-#: Clearpath's clearpath-platform-extras service, whose unit restarts nothing, so the nodes respawn themselves; 5 s
-#: is the delay the custom systemd unit gave the same chain.
-RESPAWN_DELAY_S = 5.0

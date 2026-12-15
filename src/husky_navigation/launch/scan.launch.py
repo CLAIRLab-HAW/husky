@@ -19,7 +19,8 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
-from husky_lidar import LAUNCH_PATH, RESPAWN_DELAY_S, models
+from husky_launch import respawn, use_respawn_argument
+from husky_lidar import LAUNCH_PATH, models
 from husky_navigation import wiring
 
 
@@ -30,6 +31,7 @@ def generate_launch_description():
                 "namespace",
                 description="the robot's namespace, robot.yaml's system.ros2.namespace",
             ),
+            use_respawn_argument(),
             DeclareLaunchArgument(
                 "lidar_model",
                 default_value=models.DEFAULT_MODEL,
@@ -58,8 +60,7 @@ def generate_launch_description():
                     ("scan", wiring.scan_topic()),
                     *wiring.TF_REMAPS,
                 ],
-                respawn=True,
-                respawn_delay=RESPAWN_DELAY_S,
+                **respawn(),
                 output="screen",
             ),
         ]

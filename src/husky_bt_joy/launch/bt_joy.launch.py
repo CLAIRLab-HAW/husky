@@ -16,10 +16,10 @@ from launch.actions import DeclareLaunchArgument, LogInfo
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+from husky_launch import respawn, use_respawn_argument
+
 #: The policy the installer writes (husky/setup/install-clearpath-custom-setup.sh, BT_JOY_DBUS_POLICY).
 DBUS_POLICY = Path("/etc/dbus-1/system.d/clearpath-custom-bt-joy.conf")
-#: How long a crashed agent waits before it comes back [s] -- the 5 s its former systemd unit gave it.
-RESPAWN_DELAY_S = 5.0
 
 
 def generate_launch_description():
@@ -31,18 +31,19 @@ def generate_launch_description():
         return LaunchDescription(
             [
                 namespace,
+                use_respawn_argument(),
                 LogInfo(msg=f"{DBUS_POLICY} is missing (the installer's pairing step was skipped) -- not started"),
             ]
         )
     return LaunchDescription(
         [
             namespace,
+            use_respawn_argument(),
             Node(
                 package="husky_bt_joy",
                 executable="bt_joy_pairing",
                 namespace=LaunchConfiguration("namespace"),
-                respawn=True,
-                respawn_delay=RESPAWN_DELAY_S,
+                **respawn(),
                 output="screen",
             ),
         ]
