@@ -1,22 +1,14 @@
 #!/usr/bin/env python3
-"""Loads the additional arm controllers into the manipulators controller_manager
-and starts the controller mode manager (a200).
+"""Loads the extra arm controllers into the manipulators controller_manager and starts the controller mode manager.
 
-  1. A wrapper loads the broadcasters (ft/tcp_pose/speed_scaling) ACTIVE and the
-     command controllers (freedrive/forward/passthrough) --inactive, both from
-     config/extra_controllers.yaml (type + params via --param-file) -- but ONLY
-     those that are not loaded yet (see below).
-  2. ur_controller_mode_manager: switches between the modes at runtime via a
-     Trigger service (trajectory/freedrive/forward_*/passthrough).
-
-The base set (joint_state_broadcaster, arm_0_joint_trajectory_controller, io_and_status_controller) is spawned by
-Clearpath from robot.yaml and is NOT touched here.
+A wrapper loads the broadcasters ACTIVE and the command controllers --inactive from config/extra_controllers.yaml;
+ur_controller_mode_manager switches between them at runtime.  Clearpath's base set from robot.yaml is NOT touched.
 
 One wrapper, not a spawner node per controller: re-spawning an **already loaded** ur_controllers controller kills the
-arm CM (SIGSEGV in libur_controllers.so), whatever the power state; gating on the hardware state does not help, it
-reports 'active' even at POWER_OFF.  So the wrapper asks the CM's list_controllers first and spawns only the missing
-ones, one after the other so the query does not collide with its own spawns; a restart then becomes a no-op.
-The query is a plain 'ros2 service call', not 'ros2 control': ros2controlcli is absent on the robot and stays out (R68).
+arm CM (SIGSEGV in libur_controllers.so), whatever the power state, and the hardware state reports 'active' even at
+POWER_OFF.  So the wrapper asks list_controllers first and spawns only the missing ones, one after the other so the
+query does not collide with its own spawns.  The query is a plain 'ros2 service call': ros2controlcli is absent on the
+robot and stays out (R68).
 """
 
 from launch import LaunchDescription

@@ -3,14 +3,7 @@
 
 It edits only what robot.yaml cannot express.  Each step with a patcher of its own calls the installer's root-owned
 copy under /usr/local/bin; the patcher's header says why the step exists.  Step numbers are stable, so a reference
-to one keeps pointing at it.
-
-    2. realsense-patch: the Realsense mesh URIs to package://, the D435's colored mesh and collision box
-    3. move_arm_joint_states: the arm JSB onto manipulators/joint_states
-    4. rg6-moveit-patch: the RG6 into the generated robot.srdf
-    5. physics-patch: joint dynamics and inertials into the apt descriptions
-    6. ride-height-patch: this vehicle's loaded wheel radius under base_footprint
-    7. platform-visuals-patch: the wheels and the chassis as on the a200
+to one keeps pointing at it; the steps are listed in the setup README, section "clearpath-custom-setup.service".
 
 Steps 5 to 7 edit what the Clearpath generator reads and step 4 what it writes, so step 4 runs last.  Every edit is
 idempotent, keeps a .bak and writes atomically; a missing file or key skips that change with a warning.

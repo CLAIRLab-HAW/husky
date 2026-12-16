@@ -1,15 +1,13 @@
 """bt_joy_pairing: lets a phone pair with the robot as its Bluetooth joystick, and nothing else.
 
 Echo for Android offers an HID gamepad on the same ``joy_linux`` indices as the robot's pad (R62), but the a200 has no
-screen, so a pairing request waits for an agent that never answers.  This node is that agent, and a narrow one: the
-adapter is pairable only inside the window ``bt_joy/open_pairing`` opens for ``window_s`` seconds -- the gate that
-holds, since the kernel accepts a Just Works pairing without asking a ``NoInputNoOutput`` agent -- and
-``AuthorizeService`` lets only HID from a paired device through.  The phone drives through a ``joy_node`` on
-``/dev/input/bt_joy`` and a ``teleop_twist_joy`` of its own onto ``joy_teleop/cmd_vel``; a teleop publishes only while
-its deadman is held, so the two pads do not fight.  The node runs as the robot user, whom the installer's D-Bus policy
-lets talk to ``org.bluez``.
+screen, so a pairing request waits for an agent that never answers.  This node is that agent: the adapter is pairable
+only inside the window ``bt_joy/open_pairing`` opens for ``window_s`` seconds (the kernel accepts Just Works without
+asking a ``NoInputNoOutput`` agent), and ``AuthorizeService`` lets only HID from a paired device through.  The phone
+drives through a ``joy_node`` on ``/dev/input/bt_joy`` and a ``teleop_twist_joy`` of its own, which publishes only
+while its deadman is held.  It runs as the robot user, whom the installer's D-Bus policy lets talk to ``org.bluez``.
 
-Invocation (husky_bringup's ``bringup.launch.py`` starts it through this package's ``bt_joy.launch.py``)::
+Started by husky_bringup's ``bringup.launch.py`` through this package's ``bt_joy.launch.py``; by hand::
 
     ros2 run husky_bt_joy bt_joy_pairing --ros-args -r __ns:=/<robot namespace> -p window_s:=60
 """

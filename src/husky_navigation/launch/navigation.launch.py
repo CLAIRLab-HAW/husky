@@ -6,10 +6,8 @@ localization:=amcl    AMCL against the stored map (needs scans)
 localization:=slam    slam_toolbox maps and supplies map ─▶ odom itself, and the map -- no stored one then
 use_sim_time:=true    on the /clock of a simulator plant, whose sensors and TF it stamps
 
-The default is NONE, deliberately: as long as the sensor path delivers no scans, an AMCL in the graph publishes NO
-transform at all, the TF chain would stand still, and one would look for the fault in the costmaps.
-
-All topic and frame names come from husky_navigation.wiring.
+The default is NONE: without scans an AMCL publishes no transform at all, and the TF chain would stand still while
+the fault seems to lie in the costmaps.  All topic and frame names come from husky_navigation.wiring.
 """
 
 import os

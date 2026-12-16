@@ -3,13 +3,10 @@
 Nav2's footprint covers the base and the arm in ``forward`` (gripper 0.82 m ahead of base_link, front edge 0.87 m,
 nav2_params.yaml) or folded in ``packed`` (x 0.01..0.34 m), and no other pose.  This node compares the arm's joints
 with those poses from robot.yaml and publishes ``arm_drive_lock_topic()``, ``true`` while the arm is outside both.
-
-twist_mux holds it as the lock ``arm_out`` (robot.yaml): above Nav2's ``external`` input, below the interactive marker,
-joystick and RC -- a person can still drive the base, the autonomy cannot.  It is fail-safe twice: the node says
-``true`` when the joint states fall silent, and twist_mux counts a lock that stops arriving as locked.  The plan server
-refuses a drive on /motion/nav_cmd by the same topic, with ``precondition_failed``.
-
-The core (:class:`ArmDriveLock`) is ROS-free; :func:`main` is the node, started by
+twist_mux holds it as the lock ``arm_out`` (robot.yaml) above Nav2's ``external`` input and below the people's inputs,
+so a person can still drive the base, the autonomy cannot.  Fail-safe twice: the node says ``true`` when the joint
+states fall silent, and twist_mux counts a lock that stops arriving as locked.  The plan server refuses a drive on
+/motion/nav_cmd by the same topic.  The core (:class:`ArmDriveLock`) is ROS-free; :func:`main` is the node, started by
 ``launch/arm_drive_lock.launch.py``, which husky_bringup's ``bringup.launch.py`` includes on the robot.
 """
 

@@ -5,10 +5,9 @@ an arm.  Their input is always the triple robot mode, safety mode, ExternalContr
 (the dashboard did not answer, or the latched topic never reached this late joiner): "not known", on which every
 decision below falls to the safe side.
 
-The modes arrive as NAMES (``"RUNNING"``), not as the ``ur_dashboard_msgs`` integers: this module then needs no ROS
-(``ur_dashboard_msgs`` is installed on the robot and in none of the offboard images), and the constants keep one
-source, the name tables in ``state_manager``.  A mode the tables do not know maps to ``"UNKNOWN(n)"`` and is in none
-of the tuples below, the correct answer for a value nobody recognizes.
+The modes arrive as NAMES (``"RUNNING"``), not as the ``ur_dashboard_msgs`` integers, so this module needs no ROS and
+the constants keep one source, the name tables in ``state_manager``.  A mode the tables do not know maps to
+``"UNKNOWN(n)"`` and is in none of the tuples below, the correct answer for a value nobody recognizes.
 """
 
 from __future__ import annotations

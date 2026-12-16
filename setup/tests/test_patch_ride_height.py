@@ -4,12 +4,10 @@ The fixtures are shaped after the line ``clearpath_platform_description`` actual
 
     <origin xyz="0 0 ${wheel_vertical_offset - front_wheel_radius}" rpy="0 0 0" />
 
-What is worth testing is not that a string replace replaces a string.  It is the four properties this tool has to
-hold, because ``base_footprint`` is the ground reference every calibrated height in the workspace is measured
-against: that the ROLLING radius next door (``${front_wheel_radius * 2}``, the odometry wheel diameter) is left
-alone, that the second run is a no-op, that the ``.bak`` keeps the PRISTINE apt copy, and -- the one that matters
-most -- that a file carrying NEITHER form fails loudly instead of silently leaving the nominal ground reference in
-place.
+``base_footprint`` is the ground reference every calibrated height is measured against, so the tests hold that the
+ROLLING radius next door (``${front_wheel_radius * 2}``, the odometry wheel diameter) is left alone, a second run is a
+no-op, the ``.bak`` keeps the PRISTINE apt copy, and a file carrying NEITHER form fails loudly instead of silently
+leaving the nominal ground reference in place.
 """
 
 from __future__ import annotations

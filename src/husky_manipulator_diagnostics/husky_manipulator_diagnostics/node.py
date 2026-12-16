@@ -1,37 +1,16 @@
 """manipulator_diagnostics: feed UR5 + OnRobot RG6 into the Clearpath diagnostics pipeline as ``diagnostic_msgs``.
 
 The ``diagnostic_aggregator`` fans ``<ns>/diagnostics`` out to ``<ns>/diagnostics_agg``, which the Cockpit extension
-reads over the foxglove_bridge, and the manipulator is missing from that chain: ``clearpath_generator_common``
-generates no arm or gripper analyzers, the arm's ``controller_manager`` publishes into the manipulators namespace, the
-``ur_robot_driver`` reports its modes as ``ur_dashboard_msgs``, and the RG6 state comes as JSON on ``rg6/bridge_state``.
-This node translates all of that into ``diagnostic_msgs/DiagnosticArray``; with the analyzer block the boot patcher
-(``clearpath-custom-setup.py``) writes into ``diagnostic_aggregator.yaml``, the manipulator shows in every consumer.
+reads over the foxglove_bridge, and the manipulator is missing from that chain: the generator writes no arm or gripper
+analyzers, the ``ur_robot_driver`` reports its modes as ``ur_dashboard_msgs``, and the RG6 state comes as JSON on
+``rg6/bridge_state``.  This node translates all of that into ``diagnostic_msgs/DiagnosticArray``, and robot.yaml's
+"Manipulator" analyzer group shows it in every consumer; the statuses are in the package README, section "Statuses".
 
-Delivered statuses, each prefixed with the node name as the analyzer expects it:
-
-    ``manipulator_diagnostics: Arm Mode``
-        ``robot_mode`` + ``safety_mode`` (latched topics of the
-        io_and_status_controller).
-    ``manipulator_diagnostics: Arm Control``
-        The *actual* health indicator: is the joint_state stream of the
-        ``joint_state_broadcaster`` flowing?  It only flows with an active
-        ros2_control hardware interface -- ``robot_program_running`` alone is NOT
-        a valid signal (it stays true while the motion link is dead).
-    ``manipulator_diagnostics: Arm Joints``
-        Joint angles/velocities, rate, moving yes/no.
-    ``manipulator_diagnostics: Arm Controllers``
-        ``controller_manager/list_controllers`` -- which command controller is
-        active, is one missing?
-    ``manipulator_diagnostics: Gripper``
-        RG6: width, force signal, grip_detected, busy, tool power, last command.
-
-Invocation (service clearpath-custom-manipulator-diagnostics, see the installer)::
+Started by the service clearpath-custom-manipulator-diagnostics.  All three parameters are required, the first two
+absolute: the node keeps its name outside the robot's namespace, where the analyzer finds it::
 
     python3 -m husky_manipulator_diagnostics.node --ros-args \
         -p manipulator_ns:=/<ns>/manipulators -p diagnostics_topic:=/<ns>/diagnostics -p robot_ip:=<arm IP>
-
-All three are required, the first two absolute: the node keeps its name outside the robot's namespace, where the
-analyzer finds it.
 """
 
 import time

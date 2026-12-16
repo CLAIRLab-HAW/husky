@@ -8,12 +8,7 @@ colors that one URDF material per link cannot.  Only visuals change: no frame, j
 robot.yaml reaches none of these literals, so the macros are patched after apt and before the generator,
 idempotently, with a ``.bak``; an anchor that stops matching is reported, never guessed.
 
-Invocations:
-    Robot:    from boot_patches.py (per boot, before clearpath-robot-generate)
-    Offboard: offboard entrypoint.sh, before the generate_* runs
-    Manual:   platform-visuals-patch --dry-run
-
-Self-contained, needs only python3 (no ROS, no PyYAML): the robot and the offboard image each run a copy of this file.
+Self-contained python3: boot_patches.py and the offboard entrypoint.sh each run a copy before the generator.
 """
 
 from __future__ import annotations

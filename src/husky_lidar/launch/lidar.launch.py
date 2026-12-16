@@ -1,21 +1,14 @@
 """Sensor path of the lidar: the model's driver and the self filter -- the points, raw and without the robot's body.
 
-READ-ONLY.  This launch commands nothing and may therefore also run on the graph of the real robot.  It is all a
-consumer of the points needs, perception as much as navigation; navigation's ``launch/scan.launch.py`` includes it
-and derives its 2D scan on top.
+READ-ONLY: this launch commands nothing and may also run on the graph of the real robot.  It is all a consumer of the
+points needs; navigation's ``launch/scan.launch.py`` includes it.  ``model:=`` picks the driver (husky_lidar.models),
+the RS16 by default; ``pcap:=`` replays a recording and is rslidar_sdk's alone.  On the robot clearpath-platform-extras
+starts it through husky_bringup with robot.yaml's ``lidar_model``; driver and filter respawn, as that unit carries no
+Restart=.  Every name comes from husky_lidar.wiring (tests/test_lidar_launch_restates_no_wiring.py).
 
-Invocation inside the container (``namespace`` is the robot's, robot.yaml's system.ros2.namespace):
-    ros2 launch husky_lidar lidar.launch.py namespace:=$CLEARPATH_NS \
-        pcap:=/data/recordings/rs16_labor.pcap     # mock
-    ros2 launch husky_lidar lidar.launch.py namespace:=$CLEARPATH_NS
-                                                   # device (no pcap arg)
+Inside the container (``namespace`` is robot.yaml's system.ros2.namespace; without ``pcap:=`` it reads the device)::
 
-``model:=`` picks the driver (husky_lidar.models): rslidar_sdk for the RS16, Blickfeld's driver for the Qb2; without
-it, the RS16, whose recording the container replays.  ``pcap:=`` is rslidar_sdk's alone -- the Qb2's driver replays
-nothing.  On the robot Clearpath's clearpath-platform-extras service starts this, through husky_bringup, with
-robot.yaml's ``lidar_model``.  Driver and filter respawn: that service's unit carries no Restart=.
-
-Every name comes from husky_lidar.wiring, none is stated here (tests/test_lidar_launch_restates_no_wiring.py).
+    ros2 launch husky_lidar lidar.launch.py namespace:=$CLEARPATH_NS pcap:=/data/recordings/rs16_labor.pcap
 """
 
 from launch import LaunchDescription

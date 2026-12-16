@@ -1,14 +1,13 @@
 """The a200's URDF extras: does the file still say what the rest of the workspace assumes it says?
 
-There is nothing to execute here -- the package is data -- so what the tests guard is the seam, and a seam is exactly
-what a move breaks:
+The package is data, so the tests guard the seams:
 
-* an XML comment cannot contain ``--``, and a file that is not well-formed takes the WHOLE stack down with it
-  (``mock`` dies in ``_process_urdf``, ``move_group`` never comes up), and it stays invisible until an image rebuild;
-* every ``package://`` URI has to name the package that actually ships the file, otherwise RViz and the
-  foxglove_bridge draw a robot with holes in it and nothing errors;
-* ``robot.yaml`` (``setup/``) addresses this file by ABSOLUTE path and lists the workspaces it is installed from.
-  If either stops matching, the next boot generates a robot without extras.
+* a file that is not well-formed (an XML comment cannot contain ``--``) takes the WHOLE stack down with it
+  (``mock`` dies in ``_process_urdf``, ``move_group`` never comes up), unseen until an image rebuild;
+* every ``package://`` URI has to name the package that ships the file, or RViz and the foxglove_bridge draw a
+  robot with holes in it and nothing errors;
+* ``robot.yaml`` (``setup/``) addresses this file by ABSOLUTE path and lists the workspaces it is installed from;
+  if either stops matching, the next boot generates a robot without extras.
 """
 
 from __future__ import annotations
@@ -130,7 +129,7 @@ def test_the_package_installs_the_two_directories_the_uris_resolve_through():
 
 
 def test_robot_yaml_addresses_this_file_and_sources_this_workspace():
-    """The SSOT in setup/, and the seam this move actually turns on."""
+    """The SSOT in setup/ reaches the extras only through this path and this workspace."""
     import yaml
 
     robot_yaml = yaml.safe_load(ROBOT_YAML.read_text(encoding="utf-8"))
@@ -185,8 +184,8 @@ def test_the_bringup_installs_its_launch_directory():
 
 
 def test_robot_yaml_starts_launch_files_this_repository_ships():
-    """Every ``platform.extras.launch`` entry names a package -- clearpath_generator_robot 2.9.3 dies on
-    ``'pkg_' + None`` without one -- and one of this repository's packages a file it installs: a wrong path fails at
+    """Every ``platform.extras.launch`` entry names a package -- Clearpath's generator dies on ``'pkg_' + None``
+    without one -- and one of this repository's packages a file it installs: a wrong path fails at
     the robot's boot, in clearpath-platform-extras, and nowhere before."""
     import yaml
 

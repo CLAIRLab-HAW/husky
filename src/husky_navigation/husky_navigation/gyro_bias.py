@@ -1,14 +1,13 @@
 """The UM7's gyro bias, learned while the wheels stand still, taken off before the EKF reads the yaw rate.
 
 The EKF weighs the UM7's yaw rate against the wheels' about 9000 : 1 (R66), so at rest it integrates the gyro's bias,
-and AMCL does not correct a robot that does not move (3 deg of heading in about ten minutes standing).  The driver
-zeroes the gyros once at start; the bias wanders with the temperature.  This node learns it while the wheel odometry
-has reported standstill for ``STILL_S`` (an exponential mean, ``TAU_S``) and publishes the UM7's message without it on
-``unbiased_imu_topic()``, which the EKF reads instead of the driver's.
-
-Not taken: ``imu_complementary_filter`` (imu_tools) decides "at rest" by a hard-coded ``|a| = 9.81 +- 0.1 m/s^2``, and
-this UM7 reads 10.06 at rest.  The core (:class:`GyroBias`) is ROS-free; :func:`main` is the node, started by
-``launch/gyro_bias.launch.py``, which husky_bringup's ``bringup.launch.py`` includes on the robot.
+and AMCL does not correct a robot that does not move (3 deg of heading in about ten minutes standing).  The bias
+wanders with the temperature, so this node learns it while the wheel odometry has reported standstill for ``STILL_S``
+(an exponential mean, ``TAU_S``) and publishes the UM7's message without it on ``unbiased_imu_topic()``, which the EKF
+reads instead of the driver's.  Not taken: ``imu_complementary_filter`` (imu_tools) decides "at rest" by a hard-coded
+``|a| = 9.81 +- 0.1 m/s^2``, and this UM7 reads 10.06 at rest.  The core (:class:`GyroBias`) is ROS-free;
+:func:`main` is the node, started by ``launch/gyro_bias.launch.py``, which husky_bringup's ``bringup.launch.py``
+includes on the robot.
 """
 
 from __future__ import annotations

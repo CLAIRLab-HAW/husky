@@ -36,6 +36,18 @@ On the robot `clearpath-custom-manipulator-diagnostics.service` starts it (husky
 hung off `clearpath-manipulators` so it restarts with the arm driver. Operation and checks:
 [setup/README.md](../../setup/README.md).
 
+## Statuses
+
+Each status name carries the node name as its prefix, as the analyzer expects it:
+
+| Status | What it judges |
+|---|---|
+| `manipulator_diagnostics: Arm Mode` | `robot_mode` and `safety_mode`, the latched topics of the `io_and_status_controller` |
+| `manipulator_diagnostics: Arm Control` | the health of the motion link: whether the `joint_state_broadcaster`'s stream flows, which it does only with an active ros2_control hardware interface; `robot_program_running` alone stays true while the link is dead |
+| `manipulator_diagnostics: Arm Joints` | joint angles and velocities, the rate, moving or not |
+| `manipulator_diagnostics: Arm Controllers` | `controller_manager/list_controllers`: which command controller is active, whether one is missing |
+| `manipulator_diagnostics: Gripper` | the RG6: width, force signal, `grip_detected`, busy, tool power, last command |
+
 ## Running Tests
 
 `tests/manipulator_diagnostics/` at the repository root, ROS-free: every verdict, including the cases measured on

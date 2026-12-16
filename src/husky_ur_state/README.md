@@ -51,7 +51,7 @@ Each service translates into a `SetMode` goal to the `robot_state_helper`:
 
 | Service | Delegates to `SetMode` | Effect |
 |---|---|---|
-| `~/prepare` | `{RUNNING, play_program}` | Boot up to `RUNNING` + ExternalControl. **Idempotent:** if the arm is already `RUNNING` + safety `NORMAL`/`REDUCED` + ExternalControl active, `prepare` returns `success=True` immediately **without** `robot_state_helper` (the demo also runs through on repeated starts). Otherwise it delegates; `robot_state_helper` skips completed steps on its own. |
+| `~/prepare` | `{RUNNING, play_program}` | Boot up to `RUNNING` + ExternalControl. **Idempotent:** if the arm is already `RUNNING` + safety `NORMAL`/`REDUCED` + ExternalControl active, `prepare` checks the requested controller and returns `success=True` **without** `robot_state_helper` (the demo also runs through on repeated starts). Otherwise it delegates; `robot_state_helper` skips completed steps on its own. A retry runs as `recover` (`stop_program`, a clean restart). |
 | `~/recover` | `[pstop-wait] {RUNNING, stop_program, play_program}` | After a safety violation: stop the program, restore `RUNNING`, restart (UR recommendation after a stop). The helper handles the safety handling. |
 | `~/ensure_ready` | like `recover` | `SetMode` does "whatever it takes" anyway → identical to `recover` (including the CB3 wait time). |
 | `~/power_off` | `{POWER_OFF, stop_program}` | Safely power off the arm. |

@@ -3,19 +3,8 @@
 
 ONE controller_manager hosts all controllers.  The command controllers claim the same command interfaces and exclude
 one another, so they mostly lie INACTIVE; a std_srvs/Trigger service per "mode" activates the target controller and
-deactivates the other active ones.  Broadcasters are NOT in that exclusive group and stay active untouched.
-
-Example modes (defaults, overridable by parameter):
-  trajectory        ─▶ arm_0_joint_trajectory_controller   (default; MoveIt/trajectories)
-  freedrive         ─▶ freedrive_mode_controller           (hand guiding / recording)
-  forward_position  ─▶ forward_position_controller         (direct position streams)
-  forward_velocity  ─▶ forward_velocity_controller         (direct velocity streams)
-  passthrough       ─▶ passthrough_trajectory_controller   (trajectory streaming)
-
-Services (in the node namespace, <robot namespace>/manipulators/ur_controller_mode_manager):
-  ~/mode/<name>   (std_srvs/Trigger)  ─▶ switch into this mode
-  ~/release       (std_srvs/Trigger)  ─▶ deactivate all command controllers (arm free)
-  ~/active        (std_srvs/Trigger)  ─▶ report the currently active command controller(s)
+deactivates the other active ones.  Broadcasters are NOT in that exclusive group and stay active untouched.  The modes
+and services are listed in the package README, section "Switching controllers per use case".
 
 Precondition: the named controllers are loaded in the controller_manager (active OR inactive) - see
 arm_controllers.launch.py / config/extra_controllers.yaml.

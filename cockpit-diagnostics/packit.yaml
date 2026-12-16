@@ -35,29 +35,5 @@ jobs:
       - centos-stream-9-aarch64
       - centos-stream-10
 
-  # Build releases in COPR: https://packit.dev/docs/configuration/#copr_build
-  #- job: copr_build
-  #  trigger: release
-  #  owner: your_copr_login
-  #  project: your_copr_project
-  #  preserve_project: True
-  #  targets:
-  #    - fedora-all
-  #    - centos-stream-9-x86_64
-
-  # Build releases in Fedora: https://packit.dev/docs/configuration/#propose_downstream
-  #- job: propose_downstream
-  #  trigger: release
-  #  dist_git_branches:
-  #    - fedora-all
-
-  #- job: koji_build
-  #  trigger: commit
-  #  dist_git_branches:
-  #    - fedora-all
-
-  #- job: bodhi_update
-  #  trigger: commit
-  #  dist_git_branches:
-  #    # rawhide updates are created automatically
-  #    - fedora-branched
+  # Release jobs (copr_build, propose_downstream, koji_build, bodhi_update) are not enabled; their options are in
+  # https://packit.dev/docs/configuration/

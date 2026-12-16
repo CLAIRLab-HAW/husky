@@ -1,18 +1,15 @@
 """The map's frontiers -- where known free space meets unknown -- for an explorer to drive to.
 
-A frontier is a connected run of free cells with an unknown (``-1``) neighbor; one shorter than ``MIN_SIZE_M`` is noise
-along a wall.  The frontier itself is a poor goal, mostly a scan shadow beside the furniture that casts it, so each
-goes out with a **viewpoint**: the nearest free cell clear of obstacles and the unknown, within ``VIEW_RANGE_M`` and in
-line of sight, from which the RS16 maps past it (without one, the frontier is left out).  Whether the base fits there,
-the explorer asks the costmap (``cost``, ``plan``).
+A frontier is a connected run of free cells with an unknown (``-1``) neighbor, at least ``MIN_SIZE_M`` long.  It is a
+poor goal, mostly a scan shadow beside the furniture that casts it, so each goes out with a **viewpoint**: the nearest
+free cell clear of obstacles and the unknown, within ``VIEW_RANGE_M`` and in line of sight (without one, the frontier
+is left out).  Not taken: explore_lite (m-explore-ros2) drives Nav2 itself, past the plan server and its arm
+interlock, and has no Jazzy package.  :func:`find_frontiers` is ROS-free; navigation.launch.py runs :func:`main`.
 
-Published largest first as JSON on ``frontiers_topic()`` (std_msgs/String), on every map and again every second, since
-a late subscriber gets nothing old; ``x``/``y`` the viewpoint, ``fx``/``fy`` the frontier's cell nearest its centroid::
+Published largest first as JSON on ``frontiers_topic()`` (std_msgs/String), on every map and again every second;
+``x``/``y`` the viewpoint, ``fx``/``fy`` the frontier's cell nearest its centroid::
 
     {"frame": "map", "stamp_s": 1795.2, "frontiers": [{"x": 0.6, "y": -0.1, "fx": 1.2, "fy": -0.4, "size_m": 1.35}]}
-
-Not taken: explore_lite (m-explore-ros2) drives Nav2 itself, past the plan server and its arm interlock, and has no
-Jazzy package in the robot's snapshot.  :func:`find_frontiers` is ROS-free; navigation.launch.py runs :func:`main`.
 """
 
 from __future__ import annotations

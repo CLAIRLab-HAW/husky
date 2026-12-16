@@ -201,21 +201,6 @@ links:
       # it sees.  Yaw 0 (R33): the RS16's 0 deg, opposite its cable outlet, points forward.
       xyz: [0.051, 0.005, 0.515]       # the arch model's RS16 + the 10 mm spacer
       rpy: [-0.0065, 0.140, 0.0]       # roll -0.37 deg, pitch +8.0 deg
-#mounts:
-#  bracket:
-#    - parent: top_plate_mount_d1
-#      xyz: [0.0, 0.0, 0.0]
-#      rpy: [0.0, 0.0, 0.0]
-#      model: horizontal
-#  fath_pivot:
-#    - parent: sensor_arch_mount
-#      xyz: [0.0, 0.0, -0.021]
-#      rpy: [3.1415, 0.0, 0.0]
-#      angle: 0.0
-#  riser: []
-#  sick: []
-#  post: []
-#  disk: []
 manipulators:
   moveit:
     enable: true

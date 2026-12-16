@@ -8,12 +8,7 @@ points at ``husky_extras_description``'s colored mesh, in the frame of Realsense
 onto the camera's visual body, its front face on the glass.  robot.yaml reaches none of these literals, so the package
 xacros are patched after apt, idempotently, with a ``.bak``; an anchor that stops matching is reported, never guessed.
 
-Invocations:
-    Robot:    from boot_patches.py (per boot, step 2)
-    Offboard: offboard Dockerfile, at build time -- apt does not run again afterwards
-    Manual:   realsense-patch --dry-run
-
-Self-contained, needs only python3 (no ROS, no PyYAML): the robot and the offboard image each run a copy of this file.
+Self-contained python3: boot_patches.py runs a copy on every boot (step 2), the offboard Dockerfile one after its apt.
 """
 
 from __future__ import annotations

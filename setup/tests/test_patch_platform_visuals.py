@@ -1,15 +1,13 @@
-"""The patcher for the platform's visuals: right wheel visuals turned, the indoor wheel and the chassis on this
-robot's meshes.
+"""The patcher for the platform's visuals: right wheels turned, the indoor wheel and the chassis on this robot's meshes.
 
 The wheel fixture is a COPY of ``urdf/a200/drivetrain/wheels/indoor.urdf.xacro`` as ``clearpath_platform_description``
-2.9.15 ships it; ``outdoor.urdf.xacro`` is the same file with the variant name swapped, so it is derived.  The chassis
-fixture is ``urdf/a200/a200.urdf.xacro`` from the pristine ``.bak`` (``patch_ride_height`` edits the live file),
-verbatim down to the chassis joint.  Both are embedded, not read from ``urdf/``: that bundle is synced from a container
-in which this patcher has already run, and a fixture that is already patched tests nothing.
+ships it; ``outdoor.urdf.xacro`` differs only in the variant name, so it is derived.  The chassis fixture is
+``urdf/a200/a200.urdf.xacro`` from the pristine ``.bak`` (``patch_ride_height`` edits the live file), verbatim down to
+the chassis joint.  Both are embedded, not read from ``urdf/``: that bundle comes from a container in which this
+patcher has already run, and a fixture that is already patched tests nothing.
 
-What is tested is that only the VISUAL origin and meshes move (not collision, inertial, the outdoor wheel's mesh or the
-base link's), that a second run and the ``.bak`` behave, that every file is covered, and above all that an upstream
-file renamed or line rewritten is reported with a nonzero exit instead of crashing or passing silently.
+Tested: only the VISUAL origin and meshes move, a second run and the ``.bak`` behave, every file is covered, and an
+upstream file renamed or line rewritten is reported with a nonzero exit instead of crashing or passing silently.
 """
 
 from __future__ import annotations

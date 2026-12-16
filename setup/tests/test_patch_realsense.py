@@ -4,11 +4,10 @@ The D435 fixture is a COPY of ``clearpath_sensors_description``'s ``urdf/intel/d
 second xacro is synthetic, shaped after the same mesh line.  Both are embedded rather than read from the workspace
 bundle under ``urdf/``: that bundle carries ``realsense2_description`` but not ``clearpath_sensors_description``.
 
-What is worth testing is not that a string replace replaces a string.  It is that every Realsense URI turns
-``package://`` and a foreign ``$(find ...)`` does not, that the D435 box moves onto the measured visual body and the
-same origin line in the box visual next to it does not, that only the D435 mesh line changes, that a second run and
-the ``.bak`` behave, and -- the one that matters most -- that an upstream that renamed a file or rewrote a line is
-reported with a nonzero exit instead of crashing or passing silently.
+Tested: every Realsense URI turns ``package://`` and a foreign ``$(find ...)`` does not, the D435 box moves onto the
+measured visual body and the same origin line in the box visual next to it does not, only the D435 mesh line changes,
+a second run and the ``.bak`` behave, and an upstream that renamed a file or rewrote a line is reported with a nonzero
+exit instead of crashing or passing silently.
 """
 
 from __future__ import annotations

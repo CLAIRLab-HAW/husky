@@ -1,23 +1,11 @@
 #!/usr/bin/env python3
-"""Starts the arm state management for the a200.
+"""Starts the arm state management for the a200: dashboard_client, robot_state_helper and ur_state_manager.
 
-The nodes:
-  * dashboard_client (ur_robot_driver)   - dashboard services (TCP 29999). In the
-    headless setup Clearpath does not bring it along; robot_state_helper needs
-    restart_safety/play from it, the adapter needs get_safety_mode. Default:
-    start it along.
-  * robot_state_helper (ur_robot_driver) - the actual mode/safety recovery.
-    It opens a primary-interface connection of its own (robot_ip:30001) for
-    power_on/brake_release/unlock_protective_stop and uses the relative clients
-    dashboard_client/{restart_safety,play} + io_and_status_controller/
-    resend_robot_program as well as the *_mode topics ─▶ it therefore runs in
-    the manipulators namespace, so that all relative names resolve.
-  * ur_state_manager (this package's node) - thin adapter: keeps the familiar
-    Trigger API (prepare/recover/ensure_ready/power_off) and delegates to the
-    SetMode action of the robot_state_helper.
-
-The defaults fit the UR5 (CB3) on the a200 (headless_mode, manipulators namespace). Overridable by launch
-argument.
+Clearpath's headless setup brings no dashboard_client, so this launch starts one unless told otherwise.  The
+robot_state_helper does the mode and safety recovery and runs in the manipulators namespace, so its relative clients
+and the *_mode topics resolve; ur_state_manager is the adapter that keeps the Trigger API.  What each node needs is in
+the package README, section "Prerequisites".  The defaults fit the UR5 (CB3) on the a200 (headless_mode, manipulators
+namespace); every one is a launch argument.
 """
 
 from launch import LaunchDescription

@@ -6,10 +6,10 @@ would have handed its pose over.
 
 The search scores a pose by the share of scan points that land on an occupied cell or within ``HIT_RADIUS_M`` of
 one, around AMCL's pose, coarse then fine.  A pose is published as ``initialpose`` only when it clears ``MIN_FIT``
-and beats AMCL's by ``MIN_GAIN`` -- a doubtful match is not a correction.
+and beats AMCL's by ``MIN_GAIN`` -- a doubtful match is not a correction.  The core is ROS-free (numpy); :func:`main`
+is the ROS part, run by ``husky/setup/tools/nav.sh`` as::
 
-The core is ROS-free (numpy); :func:`main` is the ROS part, run by ``husky/setup/tools/nav.sh`` as
-``python3 -m husky_navigation.relocalize --ros-args -r __ns:=/<robot namespace>``.
+    python3 -m husky_navigation.relocalize --ros-args -r __ns:=/<robot namespace>
 """
 
 from __future__ import annotations

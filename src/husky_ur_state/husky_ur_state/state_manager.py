@@ -5,19 +5,10 @@ It keeps the std_srvs/Trigger API (prepare / recover / ensure_ready / power_off)
 for its callers and delegates to the helper's SetMode action, which powers on, releases the brakes, unlocks a protective
 stop, restarts safety and (re)starts ExternalControl itself.  An E-stop is only reported, never released by software.
 
-What the helper does not cover, the adapter adds (a200): the CB3's wait of >=5 s after a protective stop before an
-unlock, verification + retry after every SetMode against the CB3's brake-release p-stop (``_bringup``), priming the
-helper's mode topics (``_prime_state_helper``), a controller release before the mode cycle
-(``_release_command_controllers``) and a dashboard fallback for the latched program status. All names are parameters.
-
-Mapping of the Trigger services onto SetMode goals:
-  ~/prepare       [idempotent] SetMode{RUNNING, stop_program=false, play_program=true}
-                  pre-check: already RUNNING + ExternalControl + safety ok ─▶
-                  check the requested controller without robot_state_helper.  Retries run as
-                  recover (stop_program=true, clean restart).
-  ~/recover       [pstop-wait] SetMode{RUNNING, stop_program=true, play_program=true}
-  ~/ensure_ready  like recover
-  ~/power_off     SetMode{POWER_OFF, stop_program=true, play_program=false}
+The adapter adds the CB3's wait of >=5 s after a protective stop, verification + retry after every SetMode against the
+CB3's brake-release p-stop (``_bringup``), priming the helper's mode topics (``_prime_state_helper``), a controller
+release before the mode cycle (``_release_command_controllers``) and a dashboard fallback for the program status.
+All names are parameters; the services' SetMode goals are in the package README, section "Provided Services".
 """
 
 import threading

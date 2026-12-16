@@ -1,14 +1,12 @@
 """Put ``src/husky_ur_state/`` on ``sys.path`` so the tests can import the package without installing it.
 
-This package is built by colcon (``ament_python``), not by ``uv``: it has no ``pyproject.toml`` and no entry in
-``[tool.uv.workspace].members`` -- deliberately, see the "seven remaining repos" paragraph in CLAUDE.md, where a
-``pyproject.toml`` here would make ``uv`` take the sub-repo for the project root.  So nothing installs
-``husky_ur_state`` into the workspace venv, and an import would fail even though the root run collects these
-files by path (the same arrangement as ``deploy/offboard/tests``, which is likewise not a member).
+This package is built by colcon (``ament_python``), not by ``uv``: a ``pyproject.toml`` here would make ``uv`` take
+the sub-repo for the project root.  So nothing installs ``husky_ur_state`` into the workspace venv, while the root run
+collects these files by path (as it does ``deploy/offboard/tests``, likewise not a member).
 
-Only the ROS-free modules are importable this way.  ``state_manager`` and ``controller_mode_manager`` pull in
-``rclpy`` and ``ur_dashboard_msgs``, which exist in neither the Mac venv nor the offboard images -- that is exactly
-why the decisions worth testing live in ``readiness`` and ``switching`` instead.
+Only the ROS-free modules import this way: ``state_manager`` and ``controller_mode_manager`` need ``rclpy`` and
+``ur_dashboard_msgs``, which neither the workstation venv nor the offboard images carry.  That is why the decisions
+worth testing live in ``readiness`` and ``switching``.
 """
 
 from __future__ import annotations

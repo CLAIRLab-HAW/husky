@@ -1,16 +1,14 @@
 """The lidar's 2D scan, on top of its sensor path: husky_lidar's lidar.launch.py plus pointcloud_to_laserscan.
 
 READ-ONLY, like the launch it includes: nothing here commands the base or the arm, so it may run on the graph of the
-real robot -- what is barred is navigation.launch.py, because its controller_server writes to cmd_vel.  AMCL,
-slam_toolbox and the costmaps read the scan.  On the robot Clearpath's clearpath-platform-extras service starts this
-launch through husky_bringup, with robot.yaml's ``lidar_model``, so the scan is there before Nav2 is; the
-nodes respawn, because that service's unit carries no Restart=.
+real robot -- what is barred is navigation.launch.py, because its controller_server writes to cmd_vel.  On the robot
+clearpath-platform-extras starts it through husky_bringup with robot.yaml's ``lidar_model``, so the scan is there
+before Nav2 is; the nodes respawn, as that unit carries no Restart=.  Every name comes from husky_navigation.wiring
+(tests/test_launch_files_do_not_restate_the_wiring.py).
 
-Invocation inside the container (``namespace`` is the robot's, robot.yaml's system.ros2.namespace):
+Inside the container (``namespace`` is robot.yaml's system.ros2.namespace; without ``pcap:=`` it reads the device)::
+
     ros2 launch husky_navigation scan.launch.py namespace:=$CLEARPATH_NS pcap:=/data/recordings/rs16_labor.pcap
-    ros2 launch husky_navigation scan.launch.py namespace:=$CLEARPATH_NS   # device
-
-Every name comes from husky_navigation.wiring (tests/test_launch_files_do_not_restate_the_wiring.py).
 """
 
 from launch import LaunchDescription
