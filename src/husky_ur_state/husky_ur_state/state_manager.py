@@ -13,7 +13,7 @@ helper's mode topics (``_prime_state_helper``), a controller release before the 
 Mapping of the Trigger services onto SetMode goals:
   ~/prepare       [idempotent] SetMode{RUNNING, stop_program=false, play_program=true}
                   pre-check: already RUNNING + ExternalControl + safety ok ─▶
-                  success=True WITHOUT robot_state_helper.  Retries run as
+                  check the requested controller without robot_state_helper.  Retries run as
                   recover (stop_program=true, clean restart).
   ~/recover       [pstop-wait] SetMode{RUNNING, stop_program=true, play_program=true}
   ~/ensure_ready  like recover
@@ -24,6 +24,7 @@ import threading
 import time
 
 import rclpy
+from action_msgs.msg import GoalStatus
 from rclpy.action import ActionClient
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
@@ -36,6 +37,7 @@ from ur_dashboard_msgs.msg import RobotMode, SafetyMode
 from ur_dashboard_msgs.srv import GetRobotMode, GetSafetyMode, IsProgramRunning
 
 from .readiness import classify_ready, describe_state, is_ready, needs_recover
+from .transitions import Outcome, PendingGoal, Result, bringup
 
 # Human-readable names for log output (the constants come from the .msg files).
 ROBOT_MODE_NAMES = {
@@ -143,7 +145,16 @@ class StateManager(Node):
         # ExternalControl status for the prepare pre-check and the bring-up verification.  The GPIOController publishes
         # TRANSIENT_LOCAL and only on change, so the subscription is TRANSIENT_LOCAL too; otherwise the value stays None
         # after an adapter restart until the program changes (pre-check and watcher blind).
-        self._program_running = None
+        self._program_sample = None
+        self._goal = PendingGoal(
+            {
+                GoalStatus.STATUS_SUCCEEDED: True,
+                GoalStatus.STATUS_ABORTED: False,
+                GoalStatus.STATUS_CANCELED: False,
+            },
+            canceled_status=GoalStatus.STATUS_CANCELED,
+        )
+        self._controller_request = None
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(
             Bool, f"{io_status_ns}/robot_program_running", self._on_program_running, latched, callback_group=self.cbg
@@ -159,7 +170,7 @@ class StateManager(Node):
         # ---- auto-recovery watcher (arm powered up late) -------------------
         # A UR powered after the boot leaves ExternalControl "Paused"; the watcher calls recover, whose stop_program
         # syncs command=actual where a bare play resumes with a stale command and jumps (gripper: URCap, unaffected).
-        self.auto_recover = bool(self.declare_parameter("auto_recover", True).value)
+        self.auto_recover = bool(self.declare_parameter("auto_recover", False).value)
         self.auto_recover_period = float(self.declare_parameter("auto_recover_period", 5.0).value)
         # this many consecutive "needs recovery" observations before acting (debounces boot/prepare transitions in
         # which the state matches briefly).
@@ -177,13 +188,15 @@ class StateManager(Node):
     # low-level helpers
     # ======================================================================
     def _spin_future(self, future, timeout):
-        """Wait for a ``*_async`` future without blocking the executor thread."""
+        """Wait for a ``*_async`` future on one executor worker."""
+        if future.done() or timeout <= 0:
+            return future.done()
         done = threading.Event()
         future.add_done_callback(lambda _f: done.set())
         return done.wait(timeout) and future.done()
 
     def _sleep(self, seconds):
-        """Non-blocking wait (releases the thread)."""
+        """Wait on this executor worker."""
         threading.Event().wait(seconds)
 
     def _on_feedback(self, feedback_msg):
@@ -194,44 +207,32 @@ class StateManager(Node):
         )
 
     def _on_program_running(self, msg: Bool):
-        self._program_running = bool(msg.data)
+        self._program_sample = (time.monotonic(), bool(msg.data))
 
     def _get_safety_mode(self):
-        """Read safety_mode via the dashboard client. ─▶ mode | None."""
-        if not self.cli_get_safety_mode.wait_for_service(timeout_sec=self.service_timeout):
-            return None
-        fut = self.cli_get_safety_mode.call_async(GetSafetyMode.Request())
-        if not self._spin_future(fut, self.service_timeout):
-            return None
-        return fut.result().safety_mode.mode
+        response = self._query(self.cli_get_safety_mode, GetSafetyMode.Request())
+        return response.safety_mode.mode if response is not None else None
 
     def _get_robot_mode(self):
-        """Read robot_mode via the dashboard client. ─▶ mode | None."""
-        if not self.cli_get_robot_mode.wait_for_service(timeout_sec=self.service_timeout):
+        response = self._query(self.cli_get_robot_mode, GetRobotMode.Request())
+        return response.robot_mode.mode if response is not None else None
+
+    def _query(self, client, request):
+        if not client.wait_for_service(timeout_sec=self.service_timeout):
             return None
-        fut = self.cli_get_robot_mode.call_async(GetRobotMode.Request())
-        if not self._spin_future(fut, self.service_timeout):
+        future = client.call_async(request)
+        if not self._spin_future(future, self.service_timeout):
             return None
-        return fut.result().robot_mode.mode
+        response = future.result()
+        return response if response.success else None
 
     def _effective_program_running(self):
-        """ExternalControl status: topic value, otherwise dashboard fallback. ─▶ bool | None.
-
-        Under rmw_zenoh the latched robot_program_running value does NOT reliably reach a late joiner (only live
-        changes; measured empirically on the a200-0553). So as long as the topic has delivered nothing yet, this
-        fallback asks the dashboard server ('program_running') - in headless operation the ExternalControl script runs
-        there as the program."""
-        if self._program_running is not None:
-            return self._program_running
-        if not self.cli_program_running.wait_for_service(timeout_sec=self.service_timeout):
-            return None
-        fut = self.cli_program_running.call_async(IsProgramRunning.Request())
-        if not self._spin_future(fut, self.service_timeout):
-            return None
-        res = fut.result()
-        if not res.success:
-            return None
-        return bool(res.program_running)
+        """Refresh change-only topic data through the dashboard after a short observation window."""
+        sample = self._program_sample
+        if sample is not None and 0 <= time.monotonic() - sample[0] <= 1.0:
+            return sample[1]
+        response = self._query(self.cli_program_running, IsProgramRunning.Request())
+        return bool(response.program_running) if response is not None else None
 
     def _read_state(self):
         """The triple every decision runs on: robot mode NAME, safety mode NAME, ExternalControl status.
@@ -249,6 +250,8 @@ class StateManager(Node):
         (RUNNING + safety NORMAL/REDUCED + ExternalControl active), so that NO
         mode change and hence no robot_state_helper is needed? ─▶ bool."""
         robot_mode, safety, prog = self._read_state()
+        if None in (robot_mode, safety, prog):
+            return None
         if is_ready(robot_mode, safety, prog):
             self.get_logger().info(
                 "prepare: arm already RUNNING + ExternalControl active "
@@ -301,11 +304,8 @@ class StateManager(Node):
         self._sleep(0.3)
 
     def _set_mode(self, target, stop_program, play_program):
-        """Send a SetMode goal and wait synchronously for the result. ─▶ (ok, msg)."""
         if not self.cli_set_mode.wait_for_server(timeout_sec=self.service_timeout):
-            return False, (
-                "robot_state_helper/set_mode action not available - is the ur_robot_state_helper node running?"
-            )
+            return Result(Outcome.FAILED, "SetMode server unavailable")
         self._prime_state_helper()
 
         goal = SetMode.Goal()
@@ -316,146 +316,69 @@ class StateManager(Node):
             f"SetMode ─▶ target={_robot_mode_name(target)} stop_program={stop_program} play_program={play_program}"
         )
 
-        send_fut = self.cli_set_mode.send_goal_async(goal, feedback_callback=self._on_feedback)
-        if not self._spin_future(send_fut, self.service_timeout):
-            return False, "SetMode: timeout while sending the goal"
-        handle = send_fut.result()
-        if not handle.accepted:
-            # Upstream (jazzy) rejects ONLY when robot_mode/safety_mode are still UNKNOWN/UNDEFINED (the helper has no
-            # status data yet from the freshly started driver; under rmw_zenoh discovery takes a few seconds). There is
-            # no busy check upstream - competing goals are accepted.
-            return False, (
-                "SetMode goal rejected - robot_state_helper presumably not "
-                "ready yet (robot_mode/safety_mode not received yet, e.g. "
-                "right after a stack restart); the next attempt usually "
-                "heals it."
-            )
+        self._program_sample = None
+        return self._goal.send(
+            lambda: self.cli_set_mode.send_goal_async(goal, feedback_callback=self._on_feedback),
+            self._spin_future,
+            self.service_timeout,
+            self.action_timeout,
+        )
 
-        res_fut = handle.get_result_async()
-        if not self._spin_future(res_fut, self.action_timeout):
-            return (False, f"SetMode: timeout ({self.action_timeout}s) while waiting for the result")
-        result = res_fut.result().result
-        return result.success, result.message
+    def _controller_call(self, client):
+        if not client.wait_for_service(timeout_sec=self.service_timeout):
+            return Result(Outcome.FAILED, f"{client.srv_name} unavailable")
+        self._controller_request = client.call_async(Trigger.Request())
+        if not self._spin_future(self._controller_request, self.service_timeout):
+            return Result(Outcome.UNKNOWN, f"{client.srv_name} unresolved")
+        response = self._controller_request.result()
+        self._controller_request = None
+        return Result(Outcome.SUCCESS if response.success else Outcome.FAILED, response.message)
 
-    # ======================================================================
-    # sequences (delegating to robot_state_helper)
-    # ======================================================================
     def _ensure_trajectory_mode(self):
-        """Activate the trajectory controller (best effort, never fatal).
-
-        Called after a successful prepare/recover. Idempotent: the controller_mode_manager only switches when needed.
-        If it fails (mode manager absent, timeout), it only warns - the arm is then powered and connected, only the
-        controller is missing; that is better than a prepare counted as an error because of it."""
         if not self.ensure_trajectory_mode:
-            return
-        if not self.cli_trajectory_mode.wait_for_service(timeout_sec=self.service_timeout):
-            self.get_logger().warn(
-                f"trajectory mode: {self.cli_trajectory_mode.srv_name} not "
-                "reachable (is the controller_mode_manager running?) - the arm is "
-                "ready, but MoveIt execution fails until the "
-                "arm_0_joint_trajectory_controller is active."
-            )
-            return
-        fut = self.cli_trajectory_mode.call_async(Trigger.Request())
-        if not self._spin_future(fut, self.service_timeout):
-            self.get_logger().warn("trajectory mode: timeout while switching over.")
-            return
-        res = fut.result()
-        if res.success:
-            self.get_logger().info(f"trajectory mode active ({res.message}).")
-        else:
-            self.get_logger().warn(f"trajectory mode not set: {res.message}")
+            return True, "arm ready, trajectory check disabled"
+        return self._controller_call(self.cli_trajectory_mode).trigger()
 
     def _release_command_controllers(self):
-        """Deactivate the command controllers before a mode cycle (best effort).
-
-        After a manipulators restart the arm_0_joint_trajectory_controller is active, but its hold target dates from
-        BEFORE the power-up (brakes closed). If ExternalControl starts with that stale hold value, the driver streams
-        straight there ─▶ position jump / following error. A release here + a fresh activation in
-        _ensure_trajectory_mode AFTER the bring-up closes the gap. Never fatal: without the mode manager the bring-up
-        runs without the release."""
         if not self.release_before_power_cycle:
-            return
-        if not self.cli_release.wait_for_service(timeout_sec=self.service_timeout):
-            self.get_logger().warn(
-                f"controller release: {self.cli_release.srv_name} not reachable "
-                "(is the controller_mode_manager running?) - continuing without the release."
-            )
-            return
-        fut = self.cli_release.call_async(Trigger.Request())
-        if not self._spin_future(fut, self.service_timeout):
-            self.get_logger().warn("controller release: timeout - continuing.")
-            return
-        res = fut.result()
-        # A call site per severity: rclpy fixes a call site's severity at its first call and raises on another.
-        if res.success:
-            self.get_logger().info(f"controller release before the mode cycle: {res.message}")
-        else:
-            self.get_logger().warn(f"controller release before the mode cycle: {res.message}")
+            return Result(Outcome.SUCCESS, "release disabled")
+        return self._controller_call(self.cli_release)
 
     def _verify_ready(self, timeout):
-        """After a 'successful' SetMode, check whether the arm is REALLY ready.
-
-        robot_state_helper reports success as soon as RUNNING is reached and play/resend has been sent - a protective
-        stop that falls DURING the bring-up (CB3 brake release, ``_bringup``) slips through that gap.  This is
-        the polling around ``readiness.classify_ready``: a p-stop/FAULT/VIOLATION aborts the wait at once (a retry
-        heals it, so there is nothing to gain from waiting the timeout out), an E-stop aborts for good.
-        ─▶ (ok, detail, retryable)."""
+        """Poll until settled or the verification budget expires."""
         deadline = time.monotonic() + max(0.0, timeout)
         while True:
-            verdict = classify_ready(*self._read_state())
+            state = self._read_state()
+            verdict = classify_ready(*state)
             if verdict.settled or time.monotonic() >= deadline:
-                return verdict.ok, verdict.detail, verdict.retryable
+                if None in state:
+                    return verdict._replace(retryable=False)
+                return verdict
             self._sleep(0.5)
 
-    def _bringup(self, stop_program_first):
-        """Bring-up with verification + retry (the core of prepare/recover).
+    def _transition(self, stop_program):
+        self._wait_if_protective_stop()
+        released = self._release_command_controllers()
+        if released.outcome is not Outcome.SUCCESS:
+            return Result(Outcome.STOPPED, f"controller release failed: {released.detail}")
+        return self._set_mode(RobotMode.RUNNING, stop_program=stop_program, play_program=True)
 
-        One attempt: [CB3 p-stop wait] ─▶ controller release ─▶ SetMode(RUNNING)
-        ─▶ verification. On the FIRST brake release after a longer period
-        without power, the CB3 frequently throws a protective stop or FAULT out
-        of its own start-up procedure, BEFORE ROS streams anything; the second
-        attempt gets through reliably. robot_state_helper notices none of this:
-        its goal reports success as soon as RUNNING is reached and play/resend
-        has been sent. The p-stop is thus healed INSIDE a single Trigger call,
-        instead of leaving the caller a false success (or a half-dead arm). From
-        the second attempt on, always stop_program=True (clean program restart,
-        UR's recommendation after every stop)."""
-        attempts = max(1, self.bringup_attempts)
-        msg = ""
-        for attempt in range(1, attempts + 1):
-            if attempt > 1:
-                self.get_logger().warn(f"bring-up attempt {attempt}/{attempts} (previously: {msg})")
-            self._wait_if_protective_stop()
-            self._release_command_controllers()
-            ok, msg = self._set_mode(
-                RobotMode.RUNNING, stop_program=stop_program_first or attempt > 1, play_program=True
-            )
-            if not ok:
-                continue
-            ok, detail, retryable = self._verify_ready(self.verify_ready_timeout)
-            if ok:
-                self._ensure_trajectory_mode()
-                if attempt > 1:
-                    return True, f"ready (attempt {attempt}/{attempts})"
-                return True, (msg or "ready")
-            msg = f"bring-up not verified: {detail}"
-            if not retryable:
-                break
-        return (False, f"arm not ready after {attempts} attempts - last state: {msg}")
+    def _bringup(self, stop_program_first):
+        return bringup(
+            self.bringup_attempts,
+            stop_program_first,
+            self._transition,
+            lambda: self._verify_ready(self.verify_ready_timeout),
+            self._ensure_trajectory_mode,
+        )
 
     def prepare(self):
-        """Arm in service: RUNNING + ExternalControl + trajectory controller.
-
-        Idempotent: if the arm is already in service, success=True is reported at once, WITHOUT the robot_state_helper
-        -- this way the demo also gets through on a repeated start, even if the helper happens to be unreachable.
-
-        The trajectory mode is ensured in BOTH cases, in the idempotence branch too: after a power_off the arm is
-        quickly RUNNING again, but the controller is deactivated.
-        """
-        if self._already_ready():
-            self._ensure_trajectory_mode()
-            return True, "already in service (RUNNING, ExternalControl active)"
+        """Confirm the requested controller even when the arm was already running."""
+        ready = self._already_ready()
+        if ready is None:
+            return False, "arm state unknown"
+        if ready:
+            return self._ensure_trajectory_mode()
         return self._bringup(stop_program_first=False)
 
     def recover(self):
@@ -472,8 +395,12 @@ class StateManager(Node):
         stop the driver reports its command interfaces as unavailable anyway, and
         the release turns that into an orderly step instead of a forced
         deactivation (and holds no stale hold target for the next start)."""
-        self._release_command_controllers()
-        return self._set_mode(RobotMode.POWER_OFF, stop_program=True, play_program=False)
+        released = self._release_command_controllers()
+        if released.outcome is Outcome.UNKNOWN:
+            return released.trigger()
+        if released.outcome is Outcome.FAILED:
+            self.get_logger().warn(f"release failed before power off: {released.detail}")
+        return self._set_mode(RobotMode.POWER_OFF, stop_program=True, play_program=False).trigger()
 
     # ======================================================================
     # auto recovery: brings the arm up after a late power-up with no manual step
@@ -521,6 +448,16 @@ class StateManager(Node):
             response.message = "a prepare/recover process is already underway"
             return response
         try:
+            previous = self._goal.poll(self._spin_future, 0, 0)
+            if previous.outcome is Outcome.UNKNOWN:
+                response.success, response.message = previous.trigger()
+                return response
+            if self._controller_request is not None:
+                if not self._controller_request.done():
+                    response.success, response.message = False, "previous controller request unresolved"
+                    return response
+                self._controller_request.result()
+                self._controller_request = None
             ok, msg = fn()
             response.success = ok
             response.message = msg

@@ -1,0 +1,88 @@
+"""Remote replies can outlive a Trigger call. Exercise both timeout windows without ROS."""
+
+from concurrent.futures import Future
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+from husky_ur_state.readiness import classify_ready
+from husky_ur_state.transitions import Outcome, PendingGoal, Result, bringup
+
+
+def wait(future, timeout):
+    return future.done()
+
+
+@pytest.mark.parametrize("late_acceptance", [False, True])
+def test_timeout_blocks_retries_until_terminal_result(late_acceptance):
+    goal = PendingGoal({4: True, 6: False})
+    acceptance, completion = Future(), Future()
+    handle = SimpleNamespace(accepted=True, get_result_async=Mock(return_value=completion))
+    if not late_acceptance:
+        acceptance.set_result(handle)
+    submit = Mock(return_value=acceptance)
+    transition = Mock(side_effect=lambda stop: goal.send(submit, wait, 1, 2))
+    assert not bringup(3, False, transition, Mock(), Mock())[0]
+    transition.assert_called_once_with(False)
+    if late_acceptance:
+        acceptance.set_result(handle)
+    assert goal.poll(wait, 0, 0).outcome is Outcome.UNKNOWN
+    assert goal.send(submit, wait, 1, 2).outcome is Outcome.UNKNOWN
+    submit.assert_called_once()
+    completion.set_result(SimpleNamespace(status=4, result=SimpleNamespace(success=True, message="done")))
+    assert goal.poll(wait, 0, 0).trigger() == (True, "done")
+    handle.get_result_async.assert_called_once()
+    assert goal.acceptance is None
+
+
+@pytest.mark.parametrize("status,expected", [(4, Outcome.SUCCESS), (6, Outcome.FAILED), (0, Outcome.UNKNOWN)])
+def test_result_requires_terminal_status(status, expected):
+    goal = PendingGoal({4: True, 6: False})
+    acceptance, completion = Future(), Future()
+    acceptance.set_result(SimpleNamespace(accepted=True, get_result_async=lambda: completion))
+    completion.set_result(SimpleNamespace(status=status, result=SimpleNamespace(success=True, message="reply")))
+    assert goal.send(lambda: acceptance, wait, 1, 1).outcome is expected
+    assert (goal.acceptance is not None) == (expected is Outcome.UNKNOWN)
+
+
+def test_late_rejection_clears_pending_goal():
+    goal = PendingGoal({4: True})
+    acceptance = Future()
+    assert goal.send(lambda: acceptance, wait, 1, 1).outcome is Outcome.UNKNOWN
+    acceptance.set_result(SimpleNamespace(accepted=False))
+    assert goal.poll(wait, 0, 0).outcome is Outcome.FAILED
+    assert goal.acceptance is None
+
+
+def test_controller_failure_is_returned_without_another_cycle():
+    transition = Mock(return_value=Result(Outcome.SUCCESS, "running"))
+    verify = Mock(return_value=classify_ready("RUNNING", "NORMAL", True))
+    activate = Mock(return_value=(False, "inactive"))
+    assert bringup(3, False, transition, verify, activate) == (False, "inactive")
+    transition.assert_called_once_with(False)
+
+
+def test_completed_failure_can_retry():
+    transition = Mock(side_effect=[Result(Outcome.FAILED, "rejected"), Result(Outcome.SUCCESS, "ok")])
+    verify = Mock(return_value=classify_ready("RUNNING", "NORMAL", True))
+    assert bringup(3, False, transition, verify, lambda: (True, "active"))[0]
+    assert [call.args for call in transition.call_args_list] == [(False,), (True,)]
+
+
+def test_terminal_verdict_stops_retries():
+    transition = Mock(return_value=Result(Outcome.SUCCESS, "running"))
+    verify = Mock(return_value=classify_ready("RUNNING", "ROBOT_EMERGENCY_STOP", False))
+    activate = Mock()
+    assert not bringup(3, True, transition, verify, activate)[0]
+    transition.assert_called_once_with(True)
+    activate.assert_not_called()
+
+
+def test_canceled_goal_is_never_retried():
+    goal = PendingGoal({5: False}, canceled_status=5)
+    acceptance, completion = Future(), Future()
+    acceptance.set_result(SimpleNamespace(accepted=True, get_result_async=lambda: completion))
+    completion.set_result(SimpleNamespace(status=5))
+    transition = Mock(side_effect=lambda stop: goal.send(lambda: acceptance, wait, 1, 1))
+    assert bringup(3, True, transition, Mock(), Mock()) == (False, "SetMode canceled")
+    transition.assert_called_once_with(True)

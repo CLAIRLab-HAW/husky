@@ -58,7 +58,21 @@ Each service translates into a `SetMode` goal to the `robot_state_helper`:
 
 Full service name = node name prefixed, e.g. `/a200_0553/manipulators/ur_state_manager/prepare`.
 
-### Auto-recovery on late arm power-on (`auto_recover`, default on)
+### Completion guarantees
+
+By default, prepare and recovery require a confirmed trajectory controller. A failed controller
+check returns a failed Trigger without repeating the power cycle. A configured release must
+succeed before bring-up. Power-off still proceeds on a definitive release failure.
+Program observations expire after one second of local receipt time. Older samples need
+a dashboard refresh, which assumes the headless ExternalControl deployment.
+
+A timeout leaves the remote outcome unknown. The node retains the pending request in memory
+and rejects further transitions (including power-off) until a subsequent call can confirm
+completion. The controller manager likewise blocks new switches while a switch is pending.
+If no terminal reply arrives, operator reconciliation is required. Restarting a node loses
+this local tracking. A Trigger timeout does not cancel a remote action.
+
+### Auto-recovery on late arm power-on (`auto_recover`, default off)
 
 If the UR is powered **only after boot**, ExternalControl does not start up: teach pendant
 shows "Paused", arm without feedback ("lying down" in RViz), gripper unpowered. A watcher
@@ -70,7 +84,7 @@ stop**, unlike a mere `prepare`/`play` that resumes the paused state with a stal
 That restores the arm's motion link; the **gripper** is not part of it — the RG6 hangs off
 the OnRobot URCap, and no ROS service can power its tool connector (see
 [`tools`](../../../tools/README.md)). Only powered states are touched;
-`POWER_OFF`/`BOOTING`/`BACKDRIVE` are left untouched. Disable with `auto_recover:=false`.
+`POWER_OFF`/`BOOTING`/`BACKDRIVE` are left untouched. The watcher requires explicit opt-in.
 
 > **CB3 special case:** `robot_state_helper` clears a protective stop *immediately*, but the
 > CB3 refuses this < 5 s after it was triggered. Therefore `recover`/`ensure_ready` read
@@ -176,7 +190,7 @@ The complete safety handling now lives in `robot_state_helper` (called from
 | `service_timeout` | `10.0` | Timeout when waiting for action server/service (s). |
 | `action_timeout` | `120.0` | Max. wait time for the `SetMode` result (mode transition). |
 | `protective_stop_wait` | `6.0` | Wait time before the `SetMode` goal on `PROTECTIVE_STOP` (CB3 ≥ 5 s). |
-| `auto_recover` | `true` | Watcher that automatically runs `recover` after late power-on (see above). `false` → off. |
+| `auto_recover` | `false` | Watcher that automatically runs `recover` after late power-on (see above). `false` → off. |
 | `auto_recover_period` | `5.0` | Check interval of the watcher (s). |
 | `auto_recover_settle` | `2` | This many consistent "must recover" observations before acting (debounces boot/`prepare` transitions). |
 

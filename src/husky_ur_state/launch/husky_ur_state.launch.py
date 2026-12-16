@@ -83,12 +83,9 @@ def generate_launch_description():
                 description="arm_controllers.launch.py (extra controller + mode manager). Deliberately here and not in "
                 "its own systemd unit: same workspace, same user, same dependencies and identical lifecycle.",
             ),
-            # The watcher of the state_manager.  These have to be DECLARED here and handed to the node below, otherwise
-            # `ros2 launch ... auto_recover:=false` is swallowed without a word and the node keeps its default (True):
-            # after a bare `dashboard_client/power_on` the watcher then releases the brakes and starts ExternalControl.
             DeclareLaunchArgument(
                 "auto_recover",
-                default_value="true",
+                default_value="false",
                 description="Watcher that runs 'recover' by itself after a late power-on. false -> the arm stays "
                 "where the operator put it (no brake release, no ExternalControl).",
             ),

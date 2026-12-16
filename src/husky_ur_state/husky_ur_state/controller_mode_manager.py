@@ -22,6 +22,7 @@ arm_controllers.launch.py / config/extra_controllers.yaml.
 """
 
 import threading
+from typing import NamedTuple
 
 import rclpy
 from controller_manager_msgs.srv import ListControllers, SwitchController
@@ -31,6 +32,11 @@ from rclpy.node import Node
 from std_srvs.srv import Trigger
 
 from .switching import DEFAULT_MODE_CONTROLLERS, DEFAULT_MODE_NAMES, build_mode_map, plan_switch
+
+
+class ControllerSnapshot(NamedTuple):
+    active: tuple[str, ...]
+    loaded: frozenset[str]
 
 
 class ControllerModeManager(Node):
@@ -53,6 +59,7 @@ class ControllerModeManager(Node):
 
         self.cbg = ReentrantCallbackGroup()
         self._lock = threading.Lock()
+        self._pending_switch = None
 
         self.cli_switch = self.create_client(SwitchController, f"{cm}/switch_controller", callback_group=self.cbg)
         self.cli_list = self.create_client(ListControllers, f"{cm}/list_controllers", callback_group=self.cbg)
@@ -76,8 +83,8 @@ class ControllerModeManager(Node):
         future.add_done_callback(lambda _f: done.set())
         return done.wait(timeout) and future.done()
 
-    def _active_command_controllers(self):
-        """List of the currently *active* controllers from the exclusive group. ``None`` on error."""
+    def _snapshot(self):
+        """One coherent view of active commands and all loaded controllers. ``None`` on error."""
         if not self.cli_list.wait_for_service(timeout_sec=self.service_timeout):
             return None
         fut = self.cli_list.call_async(ListControllers.Request())
@@ -85,11 +92,11 @@ class ControllerModeManager(Node):
             return None
         res = fut.result()
         active = {c.name for c in res.controller if c.state == "active"}
-        # Remember what is loaded at all (for meaningful error messages).
-        self._loaded = {c.name for c in res.controller}
-        return [c for c in self.exclusive if c in active]
+        return ControllerSnapshot(
+            tuple(c for c in self.exclusive if c in active), frozenset(c.name for c in res.controller)
+        )
 
-    def _switch(self, activate, deactivate):
+    def _switch(self, activate, deactivate, expected):
         if not self.cli_switch.wait_for_service(timeout_sec=self.service_timeout):
             return False, "switch_controller not available"
         req = SwitchController.Request()
@@ -97,11 +104,17 @@ class ControllerModeManager(Node):
         req.deactivate_controllers = deactivate
         req.strictness = SwitchController.Request.STRICT
         req.activate_asap = True
-        fut = self.cli_switch.call_async(req)
+        fut = self._pending_switch = self.cli_switch.call_async(req)
         if not self._spin_future(fut, self.service_timeout):
             return False, "switch_controller timed out"
         ok = fut.result().ok
-        return ok, ("ok" if ok else "switch_controller reported error (loaded? conflict?)")
+        self._pending_switch = None
+        if not ok:
+            return False, "switch_controller reported error"
+        observed = self._snapshot()
+        if observed is None or set(observed.active) != set(expected):
+            return False, "could not confirm exclusive controller state"
+        return True, "ok"
 
     # ---- sequence -----------------------------------------------------------
     def set_mode(self, mode):
@@ -110,29 +123,29 @@ class ControllerModeManager(Node):
         # comes from plan_switch, so there is only one wording of it.
         if mode not in self.mode_to_controller:
             return False, plan_switch(mode, self.mode_to_controller, self.exclusive, (), ()).refusal
-        self._loaded = set()
-        active = self._active_command_controllers()
-        if active is None:
+        snapshot = self._snapshot()
+        if snapshot is None:
             return False, "list_controllers failed (controller_manager reachable?)"
-        plan = plan_switch(mode, self.mode_to_controller, self.exclusive, active, self._loaded)
+        plan = plan_switch(mode, self.mode_to_controller, self.exclusive, snapshot.active, snapshot.loaded)
         if plan.refusal is not None:
             return False, plan.refusal
         controller = self.mode_to_controller[mode]
         if plan.is_noop:
             return True, f"Mode '{mode}' ({controller}) already active"
         self.get_logger().info(f"Mode '{mode}': activate={list(plan.activate)} deactivate={list(plan.deactivate)}")
-        ok, msg = self._switch(list(plan.activate), list(plan.deactivate))
+        ok, msg = self._switch(list(plan.activate), list(plan.deactivate), [controller])
         if not ok:
             return False, f"Switching to '{mode}' failed: {msg}"
         return True, f"Mode '{mode}' active ({controller})"
 
     def release(self):
-        active = self._active_command_controllers()
-        if active is None:
+        snapshot = self._snapshot()
+        if snapshot is None:
             return False, "list_controllers failed"
+        active = snapshot.active
         if not active:
             return True, "No command controller active"
-        ok, msg = self._switch([], active)
+        ok, msg = self._switch([], list(active), [])
         if not ok:
             return False, f"Disable failed: {msg}"
         return True, f"Disabled: {', '.join(active)}"
@@ -144,6 +157,12 @@ class ControllerModeManager(Node):
             response.message = "A switchover process is already underway"
             return response
         try:
+            if self._pending_switch is not None:
+                if not self._pending_switch.done():
+                    response.success, response.message = False, "previous controller switch unresolved"
+                    return response
+                self._pending_switch.result()
+                self._pending_switch = None
             ok, msg = fn()
             response.success, response.message = ok, msg
         except Exception as exc:
@@ -160,10 +179,11 @@ class ControllerModeManager(Node):
         return self._run_locked(self.release, response)
 
     def _srv_active(self, _request, response):
-        active = self._active_command_controllers()
-        if active is None:
+        snapshot = self._snapshot()
+        if snapshot is None:
             response.success, response.message = (False, "list_controllers failed")
         else:
+            active = snapshot.active
             response.success = True
             response.message = ", ".join(active) if active else "(none active)"
         return response
