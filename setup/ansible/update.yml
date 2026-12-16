@@ -1,0 +1,81 @@
+---
+- name: Update the installed Husky profile from reviewed local checkouts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    setup_path: "{{ playbook_dir | dirname }}"
+    tools_path: "{{ (setup_path | dirname | dirname) ~ '/tools' }}"
+    robot: "{{ lookup('ansible.builtin.file', setup_path ~ '/config/robot.yaml') | from_yaml }}"
+    arm: "{{ robot.manipulators.arms | first }}"
+    rebuild: false
+  tasks:
+    - name: Require the configured robot user and checkout for local deployment
+      ansible.builtin.assert:
+        that:
+          - lookup('ansible.builtin.pipe', 'uname -s') == 'Linux'
+          - lookup('ansible.builtin.pipe', 'id -un') == robot.system.username
+          - robot.system.username != 'root'
+          - setup_path == '/home/' ~ robot.system.username ~ '/husky/setup'
+          - "'/home/' ~ robot.system.username ~ '/tools/install/setup.bash' in robot.system.ros2.workspaces"
+          - "'/home/' ~ robot.system.username ~ '/husky/install/setup.bash' in robot.system.ros2.workspaces"
+          - (lookup('ansible.builtin.pipe', 'readlink -f /etc/clearpath/robot.yaml')) == setup_path ~ '/config/robot.yaml'
+        fail_msg: Run as the robot user on an already provisioned robot with the expected robot.yaml link.
+
+    - name: Check prerequisite files without changing the host
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        follow: true
+      loop:
+        - /opt/ros/jazzy/setup.bash
+        - "{{ arm.kinematics_parameters_file }}"
+        - "{{ arm.input_recipe_filename }}"
+        - "{{ tools_path }}/install/setup.bash"
+        - "{{ setup_path | dirname }}/install/setup.bash"
+      register: prerequisite
+      failed_when: not (prerequisite.stat.isreg | default(false))
+
+    - name: Validate the entire source set before building or copying
+      ansible.builtin.set_fact:
+        artifacts: "{{ setup_path | husky_manifest(tools_path) }}"
+
+    - name: Inspect the installed profile
+      ansible.builtin.import_tasks: tasks/inspect.yml
+      become: true
+      vars:
+        prefix: ""
+        existing_only: true
+
+    - name: Rebuild overlays on explicit request
+      ansible.builtin.import_tasks: tasks/build.yml
+      when: rebuild | bool
+
+    - name: Update existing destinations as root
+      ansible.builtin.import_tasks: tasks/files.yml
+      become: true
+      vars:
+        prefix: ""
+
+    - name: Verify installed units before reloading systemd
+      ansible.builtin.command:
+        argv: "{{ ['systemd-analyze', 'verify'] + installed_units }}"
+      vars:
+        installed_units: >-
+          {{ selected | map(attribute='dest') | select('search', '[.](service|timer)$') | list }}
+      become: true
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Detect a pending reload after a previously interrupted update
+      ansible.builtin.command:
+        argv: [systemctl, show, --property=NeedDaemonReload, --value, clearpath-custom-setup.service]
+      register: reload_status
+      changed_when: false
+      when: not ansible_check_mode and not deployment.changed
+
+    - name: Reload unit definitions without starting or restarting services
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      become: true
+      when: not ansible_check_mode and (deployment.changed or reload_status.stdout == 'yes')

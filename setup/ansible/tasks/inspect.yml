@@ -1,0 +1,21 @@
+---
+- name: Inspect destinations without following symlinks
+  ansible.builtin.stat:
+    path: "{{ prefix }}{{ item }}"
+    follow: false
+    get_checksum: false
+  loop: "{{ artifacts | map(attribute='dest') | list }}"
+  register: destinations
+  failed_when: destinations.stat.exists and not (destinations.stat.isreg | default(false))
+
+- name: Preserve the installed component selection
+  ansible.builtin.set_fact:
+    selected: >-
+      {{ artifacts | selectattr('dest', 'in', destinations.results
+         | selectattr('stat.exists') | map(attribute='item') | list) | list
+         if existing_only else artifacts }}
+
+- name: Reject partial component groups before writing
+  ansible.builtin.assert:
+    that: selected | husky_complete
+  when: existing_only

@@ -1,0 +1,28 @@
+---
+- name: Exercise the file tasks without ROS, sudo or systemd
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    artifacts: >-
+      {{ playbook_dir | dirname | husky_manifest
+         | rejectattr('dest', 'search', 'rg6-grip') | list }}
+    prefix: "{{ lookup('ansible.builtin.env', 'HUSKY_TEST_ROOT') }}"
+    existing_only: false
+  tasks:
+    - name: Only operate inside a temporary test tree
+      ansible.builtin.assert:
+        that:
+          - prefix is match('^/tmp/husky-test-[a-zA-Z0-9]+$')
+          - lookup('ansible.builtin.pipe', 'id -u') != '0'
+    - name: Prepare temporary directories
+      ansible.builtin.file:
+        path: "{{ prefix }}{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: "{{ artifacts | map(attribute='dest') | map('dirname') | unique | list }}"
+    - name: Select temporary destinations
+      ansible.builtin.import_tasks: tasks/inspect.yml
+    - name: Exercise deployment
+      ansible.builtin.import_tasks: tasks/files.yml

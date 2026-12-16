@@ -1,5 +1,8 @@
 # husky
 
+For routine updates on a provisioned A200, see [Ansible updates](setup/ansible/README.md).
+
+
 ROS 2 Jazzy packages, configuration and installer for the Clearpath Husky A200 `a200-0553` with a UR5 (CB3) arm.
 
 ## Layout

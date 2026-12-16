@@ -1,0 +1,34 @@
+---
+- name: Build tools then the provisioned Husky packages as the login user
+  ansible.builtin.command:
+    argv: "{{ clean_build + item.args }}"
+    chdir: "{{ item.directory }}"
+  vars:
+    clean_build:
+      - /usr/bin/env
+      - -i
+      - "HOME={{ lookup('ansible.builtin.env', 'HOME') }}"
+      - "USER={{ robot.system.username }}"
+      - PATH=/usr/local/bin:/usr/bin:/bin
+      - /bin/bash
+      - -ec
+      - 'source /opt/ros/jazzy/setup.bash && exec colcon build "$@"'
+      - build
+  loop:
+    - directory: "{{ tools_path }}"
+      args: []
+    - directory: "{{ setup_path | dirname }}"
+      args:
+        - --packages-select
+        - husky_extras_description
+        - husky_bringup
+        - husky_launch
+        - husky_bt_joy
+        - rs16_description
+        - qb2_description
+        - husky_lidar
+        - husky_navigation
+        - husky_ur_state
+        - husky_manipulator_diagnostics
+        - husky_octomap_feed
+  changed_when: true

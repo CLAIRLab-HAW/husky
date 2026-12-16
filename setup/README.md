@@ -1,5 +1,8 @@
 # Husky
 
+For routine updates on a provisioned A200, see [Ansible updates](ansible/README.md).
+
+
 The custom setup of the Clearpath a200: an installer that sets up the boot services, udev rules, the network and
 the OnRobot RG6, plus the nodes Clearpath does not ship itself. `config/robot.yaml` is the single source of truth in all
 of this — `/etc/clearpath/robot.yaml` is a symlink to the repo clone.

@@ -159,3 +159,31 @@ jobs:
       - run: WITH_PARTIAL_TREE=1 bash test/common/static-code --tap
       - run: python3 test/common/typecheck
       - run: node test/unit/run.js
+
+  ansible:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r setup/ansible/requirements.txt
+      - name: Check deployment and exercise a temporary tree twice
+        working-directory: setup/ansible
+        run: |
+          set -euo pipefail
+          ansible-playbook -i localhost, update.yml --syntax-check
+          export HUSKY_TEST_ROOT="$(mktemp -d /tmp/husky-test-XXXXXXXX)"
+          trap 'rm -rf "$HUSKY_TEST_ROOT"' EXIT
+          ansible-playbook -i localhost, smoke.yml
+          ansible-playbook -i localhost, smoke.yml -e '{"existing_only":true}' | tee "$RUNNER_TEMP/second.log"
+          grep -Eq 'changed=0[[:space:]]' "$RUNNER_TEMP/second.log"
+          target="$HUSKY_TEST_ROOT/usr/local/bin/ur-state-manager.sh"
+          cp "$target" "$RUNNER_TEMP/original"
+          echo '# drift' >> "$target"
+          ansible-playbook -i localhost, smoke.yml -e '{"existing_only":true}' --check | tee "$RUNNER_TEMP/check.log"
+          grep -Eq 'changed=1[[:space:]]' "$RUNNER_TEMP/check.log"
+          grep -q '^# drift' "$target"
+          ansible-playbook -i localhost, smoke.yml
+          cmp "$target" "$RUNNER_TEMP/original"

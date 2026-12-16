@@ -1,0 +1,14 @@
+---
+- name: Copy validated files atomically and retain backups on the robot
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "{{ prefix }}{{ item.dest }}"
+    mode: "{{ item.mode }}"
+    owner: "{{ 'root' if not prefix else omit }}"
+    group: "{{ 'root' if not prefix else omit }}"
+    backup: "{{ not prefix }}"
+    validate: "{{ '/usr/sbin/visudo -cf %s' if not prefix and item.mode == '0440' else omit }}"
+  loop: "{{ selected }}"
+  loop_control:
+    label: "{{ item.dest }}"
+  register: deployment
