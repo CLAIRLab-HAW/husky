@@ -114,3 +114,9 @@ def test_a_refusal_never_carries_a_switch():
         assert plan.refusal is not None
         assert plan.activate == ()
         assert plan.deactivate == ()
+
+
+def test_a_repeated_mode_name_is_refused():
+    """A dict keeps the last of two equal keys: ``build_mode_map(["a", "a"], ["x", "y"])`` would drop ``x``."""
+    with pytest.raises(ValueError, match="repeats"):
+        build_mode_map(["a", "a"], ["x", "y"])

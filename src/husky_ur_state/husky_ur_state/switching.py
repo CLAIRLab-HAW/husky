@@ -15,16 +15,17 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import NamedTuple
 
-#: Mode names and their controllers, as parallel arrays -- the node exposes both as parameters, these are the
-#: defaults for the a200.  Two lists rather than one mapping because ROS 2 parameters have no dict type.
-DEFAULT_MODE_NAMES = ("trajectory", "freedrive", "forward_position", "forward_velocity", "passthrough")
-DEFAULT_MODE_CONTROLLERS = (
-    "arm_0_joint_trajectory_controller",
-    "freedrive_mode_controller",
-    "forward_position_controller",
-    "forward_velocity_controller",
-    "passthrough_trajectory_controller",
-)
+#: Mode name ─▶ controller, the defaults for the a200.
+DEFAULT_MODES = {
+    "trajectory": "arm_0_joint_trajectory_controller",
+    "freedrive": "freedrive_mode_controller",
+    "forward_position": "forward_position_controller",
+    "forward_velocity": "forward_velocity_controller",
+    "passthrough": "passthrough_trajectory_controller",
+}
+#: The same as the parallel arrays the node's parameters take: ROS 2 parameters have no dict type.
+DEFAULT_MODE_NAMES = tuple(DEFAULT_MODES)
+DEFAULT_MODE_CONTROLLERS = tuple(DEFAULT_MODES.values())
 
 
 class SwitchPlan(NamedTuple):
@@ -49,7 +50,7 @@ def build_mode_map(
     Zipping them without the length check would silently drop the trailing modes, and the node would answer
     ``Unknown mode`` for them from then on -- a configuration error that looks like a caller error.
 
-    :raises ValueError: when the two lists differ in length.
+    :raises ValueError: when the two lists differ in length, or a mode name repeats (the dict would keep the last).
     """
     names = list(mode_names)
     controllers = list(mode_controllers)
@@ -57,6 +58,9 @@ def build_mode_map(
         raise ValueError(
             f"mode_names and mode_controllers must be the same length ({len(names)} vs {len(controllers)})"
         )
+    repeated = sorted({n for n in names if names.count(n) > 1})
+    if repeated:
+        raise ValueError(f"mode_names repeats {repeated}")
     # One controller may serve several modes; the exclusive group holds it once, in the order given.
     return dict(zip(names, controllers)), tuple(dict.fromkeys(controllers))
 
