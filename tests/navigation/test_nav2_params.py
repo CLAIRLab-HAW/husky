@@ -7,14 +7,17 @@ the wrong type the subscription does NOT bind -- and nobody reports an error, th
 Needs neither ROS nor Docker.
 """
 
+import math
 from pathlib import Path
 
 import pytest
 import yaml
 
+from husky_lidar import models
 from husky_navigation import wiring
 
 PARAMS_PATH = Path(__file__).resolve().parents[2] / "src" / "husky_navigation" / "config" / "nav2_params.yaml"
+ROBOT_YAML = Path(__file__).resolve().parents[2] / "setup" / "config" / "robot.yaml"
 
 
 @pytest.fixture(scope="module")
@@ -145,6 +148,23 @@ def test_a_mark_the_lidar_no_longer_sees_decays(params):
         clear = layer["points_clear"]
         assert clear["model_type"] == 1, "the frustum of a 3D lidar, not of a depth camera"
         assert clear["horizontal_fov_angle"] >= 6.28, "all the way around"
+
+
+@pytest.mark.parametrize("model", models.MODELS.values(), ids=lambda m: m.name)
+def test_both_costmaps_clear_with_the_rs16s_frustum_alone(params, model):
+    """The frustum is the RS16's (the full turn, its blind zone); a Qb2 sweeps 90 degrees and would clear what it never
+    saw.  Until a Qb2 frustum is measured (R88), the file fits the RS16 and no other model."""
+    span_rad = math.radians(model.azimuth_deg[1] - model.azimuth_deg[0])
+    for name in ("local_costmap", "global_costmap"):
+        clear = params[name][name]["ros__parameters"]["obstacle_layer"]["points_clear"]
+        fits = clear["horizontal_fov_angle"] == pytest.approx(span_rad, abs=0.01) and clear["min_z"] == (
+            model.range_min_m
+        )
+        assert fits is (model is models.RS16), f"{name} against {model.name}"
+
+
+def test_the_robot_carries_the_lidar_the_costmaps_are_set_for():
+    assert models.robot_model(ROBOT_YAML) is models.RS16, "nav2_params.yaml clears for the RS16 alone (R88)"
 
 
 def test_the_base_turns_on_the_spot_and_counts_it_as_progress(params):

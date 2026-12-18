@@ -125,8 +125,8 @@ local_costmap:
           filter: "voxel"
           voxel_min_points: 0
           clear_after_reading: true
-        # The RS16's frustum, which clears: 360 degrees around, its rings from -15 to +15 degrees (the half angle is
-        # what vertical_fov_angle takes for a lidar), from its 0.2 m blind zone to 10 m.
+        # The RS16's frustum, and the RS16's alone (a Qb2 needs its own, R88): 360 degrees around, its rings from
+        # -15 to +15 degrees (vertical_fov_angle takes the half angle for a lidar), from its 0.2 m blind zone to 10 m.
         points_clear:
           enabled: true
           data_type: PointCloud2
@@ -195,8 +195,8 @@ global_costmap:
           filter: "voxel"
           voxel_min_points: 0
           clear_after_reading: true
-        # The RS16's frustum, which clears: 360 degrees around, its rings from -15 to +15 degrees (the half angle is
-        # what vertical_fov_angle takes for a lidar), from its 0.2 m blind zone to 10 m.
+        # The RS16's frustum, and the RS16's alone (a Qb2 needs its own, R88): 360 degrees around, its rings from
+        # -15 to +15 degrees (vertical_fov_angle takes the half angle for a lidar), from its 0.2 m blind zone to 10 m.
         points_clear:
           enabled: true
           data_type: PointCloud2
