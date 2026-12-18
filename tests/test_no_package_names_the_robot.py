@@ -11,7 +11,7 @@ import yaml
 REPO = Path(__file__).resolve().parents[1]
 ROBOT_YAML = REPO / "setup" / "config" / "robot.yaml"
 #: Prose may show a command with the robot's namespace spelled out; RViz configs cannot take an argument.
-EXEMPT_SUFFIXES = (".md", ".rviz")
+EXEMPT_SUFFIXES = (".md", ".rviz", ".pyc")
 
 
 def test_no_package_states_the_robots_namespace():
@@ -19,6 +19,9 @@ def test_no_package_states_the_robots_namespace():
     naming = [
         path.relative_to(REPO)
         for path in sorted((REPO / "src").rglob("*"))
-        if path.is_file() and path.suffix not in EXEMPT_SUFFIXES and namespace in path.read_text(errors="ignore")
+        if path.is_file()
+        and "__pycache__" not in path.parts
+        and path.suffix not in EXEMPT_SUFFIXES
+        and namespace in path.read_text(errors="ignore")
     ]
     assert not naming, f"name the robot's namespace by the launch argument, not as {namespace!r}: {naming}"
