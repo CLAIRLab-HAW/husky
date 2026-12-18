@@ -18,6 +18,35 @@ from husky_ur_state.transitions import Outcome, PendingGoal, Result
 PACKAGE = Path(__file__).resolve().parents[2] / "src" / "husky_ur_state" / "husky_ur_state"
 
 
+class MutuallyExclusiveGroup:
+    """Stands in for rclpy's MutuallyExclusiveCallbackGroup: its callbacks never overlap one another."""
+
+
+class ReentrantGroup:
+    """Stands in for rclpy's ReentrantCallbackGroup: its callbacks may overlap, a timer's with itself too."""
+
+
+class StandInNode:
+    """The rclpy.Node calls StateManager makes while it starts, with every parameter at its default but auto_recover."""
+
+    def __init__(self, _name):
+        self.timers = []
+
+    def declare_parameter(self, name, default):
+        return SimpleNamespace(value=True if name == "auto_recover" else default)
+
+    def create_timer(self, period_s, callback, callback_group=None):
+        self.timers.append(SimpleNamespace(period_s=period_s, callback=callback, group=callback_group))
+
+    def create_client(self, *_args, **_kwargs):
+        return Mock()
+
+    create_service = create_publisher = create_subscription = create_client
+
+    def get_logger(self):
+        return Mock()
+
+
 @pytest.fixture
 def module(monkeypatch):
     for name in (
@@ -36,7 +65,9 @@ def module(monkeypatch):
         "action_msgs.msg",
     ):
         monkeypatch.setitem(sys.modules, name, MagicMock())
-    sys.modules["rclpy.node"].Node = object
+    sys.modules["rclpy.node"].Node = StandInNode
+    groups = sys.modules["rclpy.callback_groups"]
+    groups.MutuallyExclusiveCallbackGroup, groups.ReentrantCallbackGroup = MutuallyExclusiveGroup, ReentrantGroup
 
     def load(name):
         spec = importlib.util.spec_from_file_location(f"husky_ur_state.{name}", PACKAGE / f"{name}.py")
@@ -349,8 +380,10 @@ def test_auto_recover_starts_its_count_over_when_the_arm_needs_nothing(arm):
     assert arm._needs_recover_count == 1
 
 
-def test_the_watcher_timer_cannot_overtake_itself():
-    """Ticks in the reentrant group could overlap, and an overlapping tick resets the debounce."""
-    source = (PACKAGE / "state_manager.py").read_text(encoding="utf-8")
-    timer = source[source.index("self.create_timer(") :]
-    assert "callback_group=MutuallyExclusiveCallbackGroup()" in timer[: timer.index("\n        )")]
+def test_the_watcher_timer_cannot_overtake_itself(module):
+    """A tick slower than the period must not overlap the next, or the next finds the lock held and resets the count."""
+    node = module.StateManager()
+    (timer,) = node.timers
+    assert timer.callback == node._auto_recover_tick
+    assert isinstance(timer.group, MutuallyExclusiveGroup), "ticks in a reentrant group could overlap"
+    assert timer.group is not node.cbg, "and its own group: the services stay reentrant"
