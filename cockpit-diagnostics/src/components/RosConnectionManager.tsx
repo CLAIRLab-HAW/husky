@@ -184,7 +184,7 @@ export const RosConnectionManager: React.FC<RosConnectionManagerProps> = ({
                         // Create DiagStatus object
                         const diagStatus: DiagnosticsStatus = {
                             timestamp,
-                            receivedAt: Date.now(),
+                            receivedAt: performance.now(),
                             level: overallLevel,
                             diagnostics: diagnosticsTree
                         };

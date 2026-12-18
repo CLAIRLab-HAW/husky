@@ -586,6 +586,9 @@ check(guard({liveAgeS: null, level: 0, percent: 10}) !== null,
     "nor may a past opening decide the direction");
 check(guard({liveAgeS: 3.5}) === "The diagnostics are not current.",
     "a stream that stopped leaves its last OK on display, and that blocks too");
+for (const age of [-0.1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+    check(guard({liveAgeS: age}) === "The diagnostics are not current.", `an age of ${age} is no current one`);
+}
 check(guard({safetyFailed: true}) === "The gripper's safety fault is latched.",
     "a latched safety fault blocks the command, whatever the width reads");
 check(guard({safetyFailed: null}) === "No safety state is being reported.",
@@ -618,7 +621,7 @@ check(guard({connected: false, busy: true}) === "Not connected to the robot.",
 
 check(renderToStaticMarkup(React.createElement(GripperControl, {
     ros: {}, namespace: "/a200_0553", percent: 80, busy: false,
-    isInactive: false, level: 0, safetyFailed: false, liveReceivedAt: Date.now(),
+    isInactive: false, level: 0, safetyFailed: false, liveReceivedAt: performance.now(),
 })) === "", "without a granted admin permission the control renders nothing at all");
 
 

@@ -167,7 +167,8 @@ export interface GripperGuardState {
 export const gripperBlockedReason = (state: GripperGuardState): string | null => {
     if (!state.connected) return _("Not connected to the robot.");
     if (state.liveAgeS === null) return _("A past snapshot is on display; return to the live view to command.");
-    if (state.liveAgeS > LIVE_MAX_AGE_S) return _("The diagnostics are not current.");
+    // Not `> LIVE_MAX_AGE_S` alone: a NaN or negative age passes that and is no age at all.
+    if (!(state.liveAgeS >= 0 && state.liveAgeS <= LIVE_MAX_AGE_S)) return _("The diagnostics are not current.");
     if (state.isInactive) return _("The gripper is out of service.");
     if (state.safetyFailed === true) return _("The gripper's safety fault is latched.");
     if (state.safetyFailed === null) return _("No safety state is being reported.");
@@ -223,7 +224,7 @@ export const GripperControl = ({
     // A function, so the click checks again: a stream that stopped re-renders nothing.
     const blockedNow = () => gripperBlockedReason({
         connected: Boolean(ros),
-        liveAgeS: liveReceivedAt === null ? null : (Date.now() - liveReceivedAt) / 1000,
+        liveAgeS: liveReceivedAt === null ? null : (performance.now() - liveReceivedAt) / 1000,
         isInactive,
         level,
         safetyFailed,
