@@ -5,9 +5,17 @@ from enum import Enum, auto
 
 
 class Outcome(Enum):
+    """How an operation ended, as far as this node can tell."""
+
+    #: Done as asked.
     SUCCESS = auto()
+    #: Answered with a refusal, or never sent: nothing is left open.
     FAILED = auto()
+    #: Not answered yet: a later call may still see the answer.
     UNKNOWN = auto()
+    #: Ended without an answer (the call raised): the remote outcome can no longer be learned here.
+    LOST = auto()
+    #: Not attempted, as a step before it did not succeed.
     STOPPED = auto()
 
 
@@ -63,7 +71,7 @@ def bringup(attempts, stop_first, transition, verify, activate) -> tuple[bool, s
     """Retry completed failures only. A controller failure never restarts the arm."""
     for attempt in range(1, max(1, attempts) + 1):
         result = transition(stop_first or attempt > 1)
-        if result.outcome in (Outcome.UNKNOWN, Outcome.STOPPED):
+        if result.outcome in (Outcome.UNKNOWN, Outcome.LOST, Outcome.STOPPED):
             return result.trigger()
         if result.outcome is Outcome.FAILED:
             detail = result.detail

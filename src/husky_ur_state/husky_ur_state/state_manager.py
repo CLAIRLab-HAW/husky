@@ -322,16 +322,13 @@ class StateManager(Node):
     def _ensure_trajectory_mode(self):
         if not self.ensure_trajectory_mode:
             return True, "arm ready, trajectory check disabled"
-        return self.modes.set_mode(self.trajectory_mode)
+        return self.modes.set_mode(self.trajectory_mode).trigger()
 
     def _release(self):
-        """Release the command controllers before a SetMode: UNKNOWN when the switch is left unresolved."""
+        """Release the command controllers before a SetMode."""
         if not self.release_before_power_cycle:
             return Result(Outcome.SUCCESS, "release disabled")
-        ok, detail = self.modes.release()
-        if ok:
-            return Result(Outcome.SUCCESS, detail)
-        return Result(Outcome.FAILED if self.modes.unresolved() is None else Outcome.UNKNOWN, detail)
+        return self.modes.release()
 
     def _verify_ready(self, timeout):
         """Poll until settled or the verification budget expires."""
@@ -349,7 +346,7 @@ class StateManager(Node):
         self._wait_if_protective_stop()
         released = self._release()
         if released.outcome is not Outcome.SUCCESS:
-            outcome = Outcome.UNKNOWN if released.outcome is Outcome.UNKNOWN else Outcome.STOPPED
+            outcome = Outcome.STOPPED if released.outcome is Outcome.FAILED else released.outcome
             return Result(outcome, f"controller release failed: {released.detail}")
         return self._set_mode(RobotMode.RUNNING, stop_program=stop_program, play_program=True)
 
@@ -387,7 +384,7 @@ class StateManager(Node):
         stop the driver reports its command interfaces as unavailable anyway; the release makes that an orderly step.
         """
         released = self._release()
-        if released.outcome is Outcome.UNKNOWN:
+        if released.outcome in (Outcome.UNKNOWN, Outcome.LOST):
             return released.trigger()
         if released.outcome is Outcome.FAILED:
             self.get_logger().warn(f"release failed before power off: {released.detail}")
@@ -449,7 +446,7 @@ class StateManager(Node):
                 return response
             unresolved = self.modes.unresolved()
             if unresolved:
-                response.success, response.message = False, unresolved
+                response.success, response.message = unresolved.trigger()
                 return response
             ok, msg = fn()
             response.success = ok
@@ -472,14 +469,14 @@ class StateManager(Node):
         return self._run_locked(self.power_off, response)
 
     def _srv_mode(self, mode, response):
-        return self._run_locked(lambda: self.modes.set_mode(mode), response)
+        return self._run_locked(lambda: self.modes.set_mode(mode).trigger(), response)
 
     def _srv_release(self, _request, response):
-        return self._run_locked(self.modes.release, response)
+        return self._run_locked(lambda: self.modes.release().trigger(), response)
 
     def _srv_active(self, _request, response):
         """Read-only: not under the lock, so it answers during a transition too."""
-        response.success, response.message = self.modes.active()
+        response.success, response.message = self.modes.active().trigger()
         return response
 
 

@@ -16,6 +16,7 @@ from controller_manager_msgs.srv import ListControllers, SwitchController
 
 from .futures import wait_for_future
 from .switching import build_mode_map, plan_switch
+from .transitions import Outcome, Result
 
 
 class ControllerSnapshot(NamedTuple):
@@ -39,19 +40,20 @@ class ControllerModes:
 
     # ---- the switch left open ------------------------------------------------
     def unresolved(self):
-        """Why no further call may run, or ``None``: a switch without an answer from the controller_manager.
+        """The switch that blocks every further call, as a ``Result``, or ``None``.
 
-        A late answer, ok or refused, confirms the switch ended and is consumed here, so it unblocks the next call.  A
-        future that ended in an exception is no answer: the switch may still have run, so it keeps blocking until an
-        operator has checked the controllers and restarted the node (README, "Completion guarantees").
+        UNKNOWN while the controller_manager has not answered; a late answer, ok or refused, ends the switch and is
+        consumed here, so it unblocks the next call.  LOST when the call ended in an exception instead: the switch may
+        still have run, so it keeps blocking until an operator has checked the controllers and restarted the node
+        (README, "Completion guarantees").
         """
         pending = self._pending_switch
         if pending is None:
             return None
         if not pending.done():
-            return "previous controller switch unresolved"
+            return Result(Outcome.UNKNOWN, "previous controller switch still unanswered")
         if pending.exception() is not None:
-            return f"previous controller switch ended without an answer ({pending.exception()}): outcome unknown"
+            return Result(Outcome.LOST, f"previous controller switch ended without an answer ({pending.exception()})")
         self._pending_switch = None
         return None
 
@@ -71,25 +73,24 @@ class ControllerModes:
 
     def _switch(self, activate, deactivate, expected):
         if not self.cli_switch.wait_for_service(timeout_sec=self.service_timeout):
-            return False, "switch_controller not available"
+            return Result(Outcome.FAILED, "switch_controller not available")
         req = SwitchController.Request()
         req.activate_controllers = activate
         req.deactivate_controllers = deactivate
         req.strictness = SwitchController.Request.STRICT
         req.activate_asap = True
         fut = self._pending_switch = self.cli_switch.call_async(req)
-        if not wait_for_future(fut, self.service_timeout):
-            return False, "switch_controller timed out"
-        # One judgment for an answer whenever it comes: an exception keeps the switch open, an answer ends it.
-        unknown = self.unresolved()
-        if unknown:
-            return False, unknown
+        # One judgment for an answer whenever it comes: unresolved() keeps a switch open until the answer is in.
+        wait_for_future(fut, self.service_timeout)
+        still_open = self.unresolved()
+        if still_open:
+            return still_open
         if not fut.result().ok:
-            return False, "switch_controller reported error"
+            return Result(Outcome.FAILED, "switch_controller reported error")
         observed = self.snapshot()
         if observed is None or set(observed.active) != set(expected):
-            return False, "could not confirm exclusive controller state"
-        return True, "ok"
+            return Result(Outcome.FAILED, "could not confirm exclusive controller state")
+        return Result(Outcome.SUCCESS, "ok")
 
     # ---- sequence -----------------------------------------------------------
     def set_mode(self, mode):
@@ -97,36 +98,36 @@ class ControllerModes:
         # if that one is down as well, 'list_controllers failed' would hide the actual cause.  The message still
         # comes from plan_switch, so there is only one wording of it.
         if mode not in self.mode_to_controller:
-            return False, plan_switch(mode, self.mode_to_controller, self.exclusive, (), ()).refusal
+            return Result(Outcome.FAILED, plan_switch(mode, self.mode_to_controller, self.exclusive, (), ()).refusal)
         snapshot = self.snapshot()
         if snapshot is None:
-            return False, "list_controllers failed (controller_manager reachable?)"
+            return Result(Outcome.FAILED, "list_controllers failed (controller_manager reachable?)")
         plan = plan_switch(mode, self.mode_to_controller, self.exclusive, snapshot.active, snapshot.loaded)
         if plan.refusal is not None:
-            return False, plan.refusal
+            return Result(Outcome.FAILED, plan.refusal)
         controller = self.mode_to_controller[mode]
         if plan.is_noop:
-            return True, f"Mode '{mode}' ({controller}) already active"
+            return Result(Outcome.SUCCESS, f"Mode '{mode}' ({controller}) already active")
         self.log.info(f"Mode '{mode}': activate={list(plan.activate)} deactivate={list(plan.deactivate)}")
-        ok, msg = self._switch(list(plan.activate), list(plan.deactivate), [controller])
-        if not ok:
-            return False, f"Switching to '{mode}' failed: {msg}"
-        return True, f"Mode '{mode}' active ({controller})"
+        switched = self._switch(list(plan.activate), list(plan.deactivate), [controller])
+        if switched.outcome is not Outcome.SUCCESS:
+            return Result(switched.outcome, f"Switching to '{mode}' failed: {switched.detail}")
+        return Result(Outcome.SUCCESS, f"Mode '{mode}' active ({controller})")
 
     def release(self):
         snapshot = self.snapshot()
         if snapshot is None:
-            return False, "list_controllers failed"
+            return Result(Outcome.FAILED, "list_controllers failed")
         active = snapshot.active
         if not active:
-            return True, "No command controller active"
-        ok, msg = self._switch([], list(active), [])
-        if not ok:
-            return False, f"Disable failed: {msg}"
-        return True, f"Disabled: {', '.join(active)}"
+            return Result(Outcome.SUCCESS, "No command controller active")
+        switched = self._switch([], list(active), [])
+        if switched.outcome is not Outcome.SUCCESS:
+            return Result(switched.outcome, f"Disable failed: {switched.detail}")
+        return Result(Outcome.SUCCESS, f"Disabled: {', '.join(active)}")
 
     def active(self):
         snapshot = self.snapshot()
         if snapshot is None:
-            return False, "list_controllers failed"
-        return True, ", ".join(snapshot.active) if snapshot.active else "(none active)"
+            return Result(Outcome.FAILED, "list_controllers failed")
+        return Result(Outcome.SUCCESS, ", ".join(snapshot.active) if snapshot.active else "(none active)")

@@ -94,3 +94,10 @@ def test_waiting_for_a_future_looks_once_at_a_zero_timeout_and_never_longer():
     done.set_result(None)
     assert wait_for_future(done, 0) and wait_for_future(done, 5)
     assert not wait_for_future(pending, 0) and not wait_for_future(pending, 0.01)
+
+
+@pytest.mark.parametrize("outcome", [Outcome.UNKNOWN, Outcome.LOST])
+def test_an_open_or_lost_outcome_ends_the_bring_up_at_once(outcome):
+    transition = Mock(return_value=Result(outcome, "open"))
+    assert bringup(3, False, transition, Mock(), Mock()) == (False, "open")
+    transition.assert_called_once()

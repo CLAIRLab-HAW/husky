@@ -209,7 +209,7 @@ def test_an_unreachable_controller_manager_does_not_hide_an_unresolved_switch(ar
     assert not _call(arm, "_srv_power_off").success
     world.reachable = False
     response = _call(arm, "_srv_power_off")
-    assert not response.success and response.message == "previous controller switch unresolved"
+    assert not response.success and response.message == "previous controller switch still unanswered"
     arm._set_mode.assert_not_called()
 
 
@@ -245,7 +245,7 @@ def test_a_switch_that_ended_in_an_exception_keeps_blocking(arm, world, when):
         world.reply.set_exception(RuntimeError("service died"))
     world.reachable = False
     response = _call(arm, "_srv_power_off")
-    assert not response.success and "outcome unknown" in response.message
+    assert not response.success and "ended without an answer" in response.message
     assert [r.success for r in _others(arm)] == [False, False]
     arm._set_mode.assert_not_called()
 
