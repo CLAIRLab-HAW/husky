@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 from pathlib import Path
@@ -16,6 +17,7 @@ from husky_bt_joy.pairing import (
     pairing_reply,
     phone_teleop_params,
     service_allowed,
+    start_all,
 )
 
 
@@ -68,3 +70,23 @@ def test_the_launch_gates_on_the_policy_the_installer_writes():
     (gate,) = re.findall(r'^DBUS_POLICY = Path\("([^"]+)"\)$', launch, re.MULTILINE)
     (written,) = re.findall(r'^BT_JOY_DBUS_POLICY="([^"]+)"$', installer, re.MULTILINE)
     assert gate == written
+
+
+def test_a_failed_second_start_stops_the_first_child():
+    stopped = []
+
+    class Child:
+        def __init__(self, command):
+            if command == "teleop":
+                raise OSError("no such executable")
+            self.command = command
+
+        def terminate(self):
+            stopped.append(self.command)
+
+        def wait(self, timeout):
+            return 0
+
+    with pytest.raises(OSError), contextlib.ExitStack() as resources:
+        start_all(Child, ["joy", "teleop"], resources)
+    assert stopped == ["joy"]

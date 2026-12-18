@@ -14,7 +14,10 @@ Started by husky_bringup's ``bringup.launch.py`` through this package's ``bt_joy
 
 from __future__ import annotations
 
+import contextlib
 import json
+import os
+import subprocess
 import sys
 import time
 
@@ -60,11 +63,34 @@ def phone_teleop_params(generated: dict) -> dict:
     return {ns: {JOY_NODE: {"ros__parameters": joy}, TELEOP_NODE: {"ros__parameters": teleop}}}
 
 
+def stop(child: subprocess.Popen, timeout_s: float = 5.0) -> None:
+    """Terminate ``child``, and kill it when it does not exit within ``timeout_s``."""
+    child.terminate()
+    try:
+        child.wait(timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        child.kill()
+
+
+def start_all(start, commands, resources: contextlib.ExitStack) -> list:
+    """Start each command, registering its :func:`stop` as soon as it runs: a later start that raises leaves none."""
+    children = []
+    for command in commands:
+        child = start(command)
+        resources.callback(stop, child)
+        children.append(child)
+    return children
+
+
 def main(argv: list[str] | None = None) -> int:
     """Register the agent, serve ``bt_joy/open_pairing`` and run the GLib loop that carries both."""
     argv = sys.argv if argv is None else argv
+    with contextlib.ExitStack() as resources:
+        return _run(argv, resources)
 
-    import subprocess
+
+def _run(argv: list[str], resources: contextlib.ExitStack) -> int:
+    """:func:`main`'s body; every resource registers its release in ``resources`` right after it is acquired."""
     import tempfile
 
     import dbus
@@ -82,7 +108,9 @@ def main(argv: list[str] | None = None) -> int:
     dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
     bus = dbus.SystemBus()
     rclpy.init(args=argv)
+    resources.callback(rclpy.try_shutdown)
     node = rclpy.create_node("bt_joy_pairing")
+    resources.callback(node.destroy_node)
     log = node.get_logger()
     window_s = float(node.declare_parameter("window_s", 60.0).value)
     teleop_config = str(node.declare_parameter("teleop_config", "/etc/clearpath/platform/config/teleop_joy.yaml").value)
@@ -147,8 +175,10 @@ def main(argv: list[str] | None = None) -> int:
             pass
 
     agent = Agent(bus, AGENT_PATH)
+    resources.callback(agent.remove_from_connection)
     manager = dbus.Interface(bus.get_object("org.bluez", "/org/bluez"), "org.bluez.AgentManager1")
     manager.RegisterAgent(AGENT_PATH, "NoInputNoOutput")
+    resources.callback(manager.UnregisterAgent, AGENT_PATH)
     manager.RequestDefaultAgent(AGENT_PATH)
     # BlueZ makes the adapter pairable as soon as an agent registers (main.conf AlwaysPairable=false); closed until
     # someone asks for a window, so a pairing attempt from outside never even reaches the agent.  Always pairable, the
@@ -179,19 +209,19 @@ def main(argv: list[str] | None = None) -> int:
     with open(teleop_config) as f:
         params = phone_teleop_params(yaml.safe_load(f))
     params_file = tempfile.NamedTemporaryFile("w", prefix="bt_joy_", suffix=".yaml", delete=False)
+    resources.callback(os.unlink, params_file.name)
     with params_file:
         yaml.safe_dump(params, params_file)
     chain = (
         ("joy_linux", "joy_linux_node", JOY_NODE, ["-r", "joy:=bt_joy/joy"]),
         ("teleop_twist_joy", "teleop_node", TELEOP_NODE, ["-r", "joy:=bt_joy/joy", "-r", CMD_VEL_REMAP]),
     )
-    children = [
-        subprocess.Popen(
-            [f"{get_package_prefix(pkg)}/lib/{pkg}/{exe}", "--ros-args", "-r", f"__node:={name}"]
-            + ["-r", f"__ns:={node.get_namespace()}", "--params-file", params_file.name, *remaps]
-        )
+    commands = [
+        [f"{get_package_prefix(pkg)}/lib/{pkg}/{exe}", "--ros-args", "-r", f"__node:={name}"]
+        + ["-r", f"__ns:={node.get_namespace()}", "--params-file", params_file.name, *remaps]
         for pkg, exe, name, remaps in chain
     ]
+    children = start_all(subprocess.Popen, commands, resources)
     log.info(f"phone teleop on {BT_JOY_DEV}: {JOY_NODE} + {TELEOP_NODE} -> joy_teleop/cmd_vel")
 
     loop = GLib.MainLoop()
@@ -202,8 +232,8 @@ def main(argv: list[str] | None = None) -> int:
         rclpy.spin_once(node, timeout_sec=0.0)
         dead = [c.args[0] for c in children if c.poll() is not None]
         if dead:
-            # systemd restarts the unit: a teleop chain without its joy_node or teleop half would look alive and drive
-            # nothing.
+            # bt_joy.launch.py respawns the node: a teleop chain without its joy_node or teleop half would look alive
+            # and drive nothing.
             log.error(f"exited: {', '.join(dead)}")
             exit_code = 1
         if dead or not rclpy.ok():
@@ -214,22 +244,8 @@ def main(argv: list[str] | None = None) -> int:
     # One thread for both: dbus-python's handlers run in the GLib loop, and polling the ROS executor from it every
     # 50 ms keeps the service answering well inside any client's timeout.
     GLib.timeout_add(50, spin)
-    try:
+    with contextlib.suppress(KeyboardInterrupt):
         loop.run()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        for c in children:
-            c.terminate()
-        for c in children:
-            try:
-                c.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                c.kill()
-        manager.UnregisterAgent(AGENT_PATH)
-        agent.remove_from_connection()
-        node.destroy_node()
-        rclpy.try_shutdown()
     return exit_code
 
 
