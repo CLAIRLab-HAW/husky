@@ -571,7 +571,8 @@ check(String(openGoal.goal_id.uuid) !== String(closeGoal.goal_id.uuid),
 
 const guard = (over: Partial<Parameters<typeof gripperBlockedReason>[0]> = {}) =>
     gripperBlockedReason({
-        connected: true, isInactive: false, level: 0, safetyFailed: false, percent: 80, busy: false, ...over,
+        connected: true, liveAgeS: 0.5, isInactive: false, level: 0, safetyFailed: false, percent: 80, busy: false,
+        ...over,
     });
 
 check(guard() === null, "a connected, idle, in-service gripper may be commanded");
@@ -579,6 +580,12 @@ check(guard({connected: false}) === "Not connected to the robot.",
     "no connection blocks the command");
 check(guard({isInactive: true}) === "The gripper is out of service.",
     "an out-of-service gripper blocks the command");
+check(guard({liveAgeS: null}) === "A past snapshot is on display; return to the live view to command.",
+    "a paused timeline blocks the command: a past OK must not stand in for the present");
+check(guard({liveAgeS: null, level: 0, percent: 10}) !== null,
+    "nor may a past opening decide the direction");
+check(guard({liveAgeS: 3.5}) === "The diagnostics are not current.",
+    "a stream that stopped leaves its last OK on display, and that blocks too");
 check(guard({safetyFailed: true}) === "The gripper's safety fault is latched.",
     "a latched safety fault blocks the command, whatever the width reads");
 check(guard({safetyFailed: null}) === "No safety state is being reported.",
@@ -611,7 +618,7 @@ check(guard({connected: false, busy: true}) === "Not connected to the robot.",
 
 check(renderToStaticMarkup(React.createElement(GripperControl, {
     ros: {}, namespace: "/a200_0553", percent: 80, busy: false,
-    isInactive: false, level: 0, safetyFailed: false,
+    isInactive: false, level: 0, safetyFailed: false, liveReceivedAt: Date.now(),
 })) === "", "without a granted admin permission the control renders nothing at all");
 
 

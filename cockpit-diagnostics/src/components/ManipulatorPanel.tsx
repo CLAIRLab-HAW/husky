@@ -247,8 +247,11 @@ const GripperCard = ({
     setSelectedRawName,
     ros,
     namespace,
+    liveReceivedAt,
 }: {
     gripper: DiagnosticsEntry | null,
+    // When the live snapshot on display arrived; null while a past one is shown.
+    liveReceivedAt: number | null,
     setSelectedRawName: (rawName: string | null) => void,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ros?: any,
@@ -350,6 +353,7 @@ const GripperCard = ({
                                 isInactive={isInactive}
                                 level={level}
                                 safetyFailed={safetyFailed}
+                                liveReceivedAt={liveReceivedAt}
                             />
                         )}
                     </div>
@@ -364,8 +368,10 @@ export const ManipulatorPanel = ({
     setSelectedRawName,
     ros,
     namespace,
+    liveReceivedAt = null,
 }: {
     diagnostics: DiagnosticsEntry[],
+    liveReceivedAt?: number | null,
     setSelectedRawName: (rawName: string | null) => void,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ros?: any,
@@ -418,6 +424,7 @@ export const ManipulatorPanel = ({
                             setSelectedRawName={setSelectedRawName}
                             ros={ros}
                             namespace={namespace}
+                            liveReceivedAt={liveReceivedAt}
                         />
                     </GridItem>
                 </Grid>

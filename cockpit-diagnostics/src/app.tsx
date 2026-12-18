@@ -76,7 +76,7 @@ export const Application = () => {
     const url = useWebSocketUrl(); // Use custom hook for WebSocket URL
     const [diagStatusDisplay, setDiagStatusDisplay] = useState<DiagnosticsStatus | null>(null); // DiagStatus data for display
     const [bridgeConnected, setBridgeConnected] = useState(false);
-    // Held so the end effector's control can call a service over the same
+    // Held so the gripper's control can call a service over the same
     // connection the diagnostics arrive on. null whenever the link is down.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const [ros, setRos] = useState<any | null>(null);
@@ -196,6 +196,7 @@ export const Application = () => {
                                                             setSelectedRawName={setSelectedRawName}
                                                             ros={ros}
                                                             namespace={namespace}
+                                                            liveReceivedAt={isPaused ? null : diagStatusDisplay?.receivedAt ?? null}
                                                         />
                                                     </div>
                                                     <div className="workspace-secondary">

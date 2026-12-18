@@ -494,6 +494,14 @@ msgstr "Es wird kein Sicherheitszustand gemeldet."
 msgid "The gripper's diagnosis is not OK."
 msgstr "Die Diagnose des Greifers ist nicht OK."
 
+#: src/components/GripperControl.tsx:166
+msgid "A past snapshot is on display; return to the live view to command."
+msgstr "Ein früherer Stand wird angezeigt; zum Bedienen zur Live-Ansicht zurückkehren."
+
+#: src/components/GripperControl.tsx:167
+msgid "The diagnostics are not current."
+msgstr "Die Diagnosedaten sind nicht aktuell."
+
 #: src/components/GripperControl.tsx:159
 msgid "No opening is being reported."
 msgstr "Es wird keine Öffnungsweite gemeldet."

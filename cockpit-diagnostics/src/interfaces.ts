@@ -38,6 +38,8 @@ export interface DiagnosticsEntry {
 
 export interface DiagnosticsStatus {
     timestamp: number;
+    /* When this page received it [ms, local clock]: the robot's stamp is on another clock. */
+    receivedAt: number;
     level: number;
     diagnostics: DiagnosticsEntry[];
 }

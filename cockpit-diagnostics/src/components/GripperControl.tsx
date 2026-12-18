@@ -136,8 +136,13 @@ export const gripperGoalRequest = (shouldClose: boolean) => ({
     },
 });
 
+/* How old the live diagnostics may be for a command [s]: they arrive at about 1 Hz. */
+export const LIVE_MAX_AGE_S = 3;
+
 export interface GripperGuardState {
     connected: boolean;
+    /* The age of the live snapshot on display [s]; null while a past one is shown. */
+    liveAgeS: number | null;
     isInactive: boolean;
     /* The Gripper status's level: only OK says the reading is fresh, measured and fault-free. */
     level: number;
@@ -161,6 +166,8 @@ export interface GripperGuardState {
  */
 export const gripperBlockedReason = (state: GripperGuardState): string | null => {
     if (!state.connected) return _("Not connected to the robot.");
+    if (state.liveAgeS === null) return _("A past snapshot is on display; return to the live view to command.");
+    if (state.liveAgeS > LIVE_MAX_AGE_S) return _("The diagnostics are not current.");
     if (state.isInactive) return _("The gripper is out of service.");
     if (state.safetyFailed === true) return _("The gripper's safety fault is latched.");
     if (state.safetyFailed === null) return _("No safety state is being reported.");
@@ -178,6 +185,7 @@ export const GripperControl = ({
     isInactive,
     level,
     safetyFailed,
+    liveReceivedAt,
 }: {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ros: any,
@@ -187,6 +195,7 @@ export const GripperControl = ({
     isInactive: boolean,
     level: number,
     safetyFailed: boolean | null,
+    liveReceivedAt: number | null,
 }) => {
     const [admin, setAdmin] = React.useState(false);
     const [pending, setPending] = React.useState(false);
@@ -211,16 +220,24 @@ export const GripperControl = ({
     const shouldClose = percent !== null && percent > 50;
     const label = shouldClose ? _("Close gripper") : _("Open gripper");
 
-    const blockedReason = gripperBlockedReason({
+    // A function, so the click checks again: a stream that stopped re-renders nothing.
+    const blockedNow = () => gripperBlockedReason({
         connected: Boolean(ros),
+        liveAgeS: liveReceivedAt === null ? null : (Date.now() - liveReceivedAt) / 1000,
         isInactive,
         level,
         safetyFailed,
         percent,
         busy,
     });
+    const blockedReason = blockedNow();
 
     const run = async () => {
+        const blocked = blockedNow();
+        if (blocked) {
+            setFailure(blocked);
+            return;
+        }
         setPending(true);
         setFailure(null);
         try {
