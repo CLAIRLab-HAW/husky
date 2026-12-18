@@ -19,7 +19,7 @@ from collections import deque
 
 import numpy as np
 
-from husky_navigation.relocalize import hit_grid
+from husky_navigation.grid import dilate
 
 #: A frontier shorter than this is the edge of a wall's shadow, not a way into the unknown [m].
 MIN_SIZE_M = 0.40
@@ -56,8 +56,8 @@ def find_frontiers(grid: np.ndarray, resolution_m: float, origin_xy, min_size_m:
     free = (grid >= 0) & (grid <= FREE_MAX)
     unknown = grid < 0
     occupied = grid > FREE_MAX
-    standable = free & ~hit_grid(occupied, round(CLEAR_OF_OCCUPIED_M / resolution_m))
-    standable &= ~hit_grid(unknown, round(CLEAR_OF_UNKNOWN_M / resolution_m))
+    standable = free & ~dilate(occupied, round(CLEAR_OF_OCCUPIED_M / resolution_m))
+    standable &= ~dilate(unknown, round(CLEAR_OF_UNKNOWN_M / resolution_m))
     stand_cells = np.argwhere(standable).astype(float)
     view_cells = VIEW_RANGE_M / resolution_m
     padded = np.pad(unknown, 1)

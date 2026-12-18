@@ -20,6 +20,8 @@ from collections.abc import Sequence
 
 import numpy as np
 
+from husky_navigation.grid import dilate
+
 #: How near a wall a scan point may land and still count as on it [m]: two cells at the maps' 5 cm, the RS16's noise
 #: and the map's own blur.
 HIT_RADIUS_M = 0.10
@@ -35,23 +37,6 @@ MAX_RANGE_M = 8.0
 #: initialpose's doubt: 5 cm and 1.7 deg -- AMCL's particles start around a measured pose, not a guess.
 POSE_STDEV_M = 0.05
 YAW_STDEV_RAD = 0.03
-
-
-def hit_grid(occupied: np.ndarray, radius_cells: int) -> np.ndarray:
-    """The cells a scan point may land in and count as on a wall: the occupied ones, grown by a disc.
-
-    :param occupied: ``(height, width)`` bool, True where the map is occupied.
-    :param radius_cells: the disc's radius in cells.
-    :returns: the grown grid, same shape.
-    """
-    grown = np.zeros_like(occupied)
-    padded = np.pad(occupied, radius_cells)
-    h, w = occupied.shape
-    for dy in range(-radius_cells, radius_cells + 1):
-        for dx in range(-radius_cells, radius_cells + 1):
-            if dx * dx + dy * dy <= radius_cells * radius_cells:
-                grown |= padded[radius_cells + dy : radius_cells + dy + h, radius_cells + dx : radius_cells + dx + w]
-    return grown
 
 
 def fit(grid: np.ndarray, origin_xy: Sequence[float], resolution_m: float, points: np.ndarray, pose) -> float:
@@ -154,7 +139,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs a ru
     ok = np.isfinite(r) & (r > scan.range_min) & (r < min(scan.range_max, MAX_RANGE_M))
     points = np.c_[r[ok] * np.cos(angles[ok]), r[ok] * np.sin(angles[ok])]
     occupied = np.asarray(grid_msg.data, dtype=np.int16).reshape(info.height, info.width) >= 65
-    grid = hit_grid(occupied, round(HIT_RADIUS_M / info.resolution))
+    grid = dilate(occupied, round(HIT_RADIUS_M / info.resolution))
     origin = (info.origin.position.x, info.origin.position.y)
 
     fit_now = fit(grid, origin, info.resolution, points, start)

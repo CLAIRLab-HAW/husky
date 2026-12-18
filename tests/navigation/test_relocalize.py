@@ -6,6 +6,7 @@ import math
 
 import numpy as np
 import pytest
+from husky_navigation.grid import dilate
 
 from husky_navigation import relocalize as rl
 
@@ -34,7 +35,7 @@ def _scan(occupied: np.ndarray, pose) -> np.ndarray:
 
 def test_the_search_finds_the_pose_the_scan_was_taken_at():
     occupied = _room()
-    grid = rl.hit_grid(occupied, round(rl.HIT_RADIUS_M / RES))
+    grid = dilate(occupied, round(rl.HIT_RADIUS_M / RES))
     truth = (2.4, 1.7, math.radians(25.0))
     points = _scan(occupied, truth)
     start = (truth[0] + 0.2, truth[1] - 0.15, truth[2] + math.radians(8.0))
@@ -48,10 +49,10 @@ def test_the_search_finds_the_pose_the_scan_was_taken_at():
     assert rl.verdict(fit_start, fit_best) == "publish"
 
 
-def test_the_hit_grid_grows_a_cell_by_its_radius():
+def test_dilate_grows_a_cell_by_its_radius():
     g = np.zeros((9, 9), dtype=bool)
     g[4, 4] = True
-    grown = rl.hit_grid(g, 2)
+    grown = dilate(g, 2)
     assert grown[4, 6] and grown[6, 4] and not grown[6, 6] and grown.sum() == 13
 
 
