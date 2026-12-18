@@ -156,7 +156,8 @@ def test_a_clock_reset_starts_every_joint_over():
     out = {j: v + 1.0 for j, v in forward.items()}
     lock = adl.ArmDriveLock(POSES)
     lock.joints(100.0, list(out), list(out.values()))
-    assert lock.verdict(1.0)[0], "the clock went back: locked until fresh states arrive"
+    assert lock.verdict(100.05)[0]  # the node's timer reads the clock every 50 ms
+    assert lock.verdict(1.0) == (True, "the clock went back: the joint states start over")
     lock.joints(1.0, list(forward), list(forward.values()))
     assert lock.verdict(1.1) == (False, "arm in forward")
 
@@ -200,3 +201,18 @@ def test_a_partial_late_message_keeps_the_newer_joints():
     lock.joints(5.3, names[1:], list(forward.values())[1:])
     lock.joints(5.1, names[:1], [forward[names[0]]])  # late: must not put the first joint back in the pose
     assert lock.verdict(5.35)[0]
+
+
+def test_a_stamp_ahead_of_the_clock_is_no_clock_reset():
+    forward = POSES["forward"]
+    out = {j: v + 1.0 for j, v in forward.items()}
+    first = next(iter(out))
+    lock = adl.ArmDriveLock(POSES)
+    lock.joints(5.2, list(out), list(out.values()))
+    assert lock.verdict(5.21)[0]
+    lock.joints(6.0, [first], [out[first]])  # stamped ahead of the clock
+    assert lock.verdict(5.23)[0]
+    lock.joints(5.0, list(forward), list(forward.values()))  # late
+    assert lock.verdict(5.25)[0]
+    lock.joints(6.1, list(forward), list(forward.values()))  # fresh, once the clock has passed the odd stamp
+    assert lock.verdict(6.15) == (False, "arm in forward")

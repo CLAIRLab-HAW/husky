@@ -60,6 +60,7 @@ class ArmDriveLock:
     positions: dict[str, float] = field(default_factory=dict)
     stamp: float | None = None
     _stamps_s: dict[str, float] = field(default_factory=dict, init=False, repr=False)
+    _last_now_s: float | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self) -> None:
         # A NaN reference loses every comparison, so its joint would never count as off the pose.
@@ -92,10 +93,14 @@ class ArmDriveLock:
     def verdict(self, now: float) -> tuple[bool, str]:
         """``(locked, why)``: unlocked in a drive pose, locked out of one or without fresh joint states.
 
-        Only this clock running back by more than ``JOINT_STALE_S`` behind the newest stamp counts as a clock reset,
-        not an old message: then every joint starts over, and the lock holds until fresh states arrive.
+        A clock reset is this clock reading less than at the call before, never a message's stamp: then every joint
+        starts over, and the lock holds until fresh states arrive.  A stamp ahead of the clock is no fresh state either;
+        it holds the lock until the clock has passed it.
         """
-        if isfinite(now) and self._stamps_s and now < max(self._stamps_s.values()) - JOINT_STALE_S:
+        went_back = isfinite(now) and self._last_now_s is not None and now < self._last_now_s
+        if isfinite(now):
+            self._last_now_s = now
+        if went_back:
             self.positions.clear()
             self._stamps_s.clear()
             self.stamp = None
