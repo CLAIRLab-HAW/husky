@@ -226,8 +226,10 @@ def test_no_stamp_ahead_of_the_clock_displaces_a_real_measurement(ahead_s):
     lock.joints(5.2, list(out), list(out.values()), now=5.21)
     lock.joints(5.96 + ahead_s, list(forward), list(forward.values()), now=5.96)
     lock.joints(5.97, list(out), list(out.values()), now=5.98)
-    assert lock.verdict(5.98)[0]
-    assert lock.verdict(5.96 + ahead_s + 0.01)[0]
+    assert lock.verdict(5.98)[1].startswith("arm out of the drive poses")
+    # The clock runs on, past the odd stamp, with no new state: still locked, and not by a clock reset.
+    later = lock.verdict(max(5.99, 5.96 + ahead_s + 0.01))
+    assert later[0] and later[1] != "the clock went back: the joint states start over"
 
 
 def test_a_stamp_at_its_receipt_is_a_measurement():
