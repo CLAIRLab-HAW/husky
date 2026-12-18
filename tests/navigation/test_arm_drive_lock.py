@@ -217,8 +217,21 @@ def test_a_stamp_ahead_of_the_clock_changes_nothing():
     assert lock.verdict(6.01)[0], "the odd stamp was never kept, so nothing unlocks once the clock passes it"
 
 
-def test_a_stamp_just_ahead_of_the_clock_is_a_measurement():
+@pytest.mark.parametrize("ahead_s", [0.001, 0.04, 0.77])
+def test_no_stamp_ahead_of_the_clock_displaces_a_real_measurement(ahead_s):
+    """A drive pose stamped ahead of its receipt, then the arm out of the poses: locked before and after that stamp."""
+    forward = POSES["forward"]
+    out = {j: v + 1.0 for j, v in forward.items()}
+    lock = adl.ArmDriveLock(POSES)
+    lock.joints(5.2, list(out), list(out.values()), now=5.21)
+    lock.joints(5.96 + ahead_s, list(forward), list(forward.values()), now=5.96)
+    lock.joints(5.97, list(out), list(out.values()), now=5.98)
+    assert lock.verdict(5.98)[0]
+    assert lock.verdict(5.96 + ahead_s + 0.01)[0]
+
+
+def test_a_stamp_at_its_receipt_is_a_measurement():
     forward = POSES["forward"]
     lock = adl.ArmDriveLock(POSES)
-    lock.joints(5.02, list(forward), list(forward.values()), now=5.0)
-    assert lock.verdict(5.03) == (False, "arm in forward")
+    lock.joints(5.0, list(forward), list(forward.values()), now=5.0)
+    assert lock.verdict(5.01) == (False, "arm in forward")

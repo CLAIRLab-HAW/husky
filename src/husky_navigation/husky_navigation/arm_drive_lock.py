@@ -24,9 +24,6 @@ DRIVE_POSES = ("forward", "packed")
 JOINT_TOLERANCE_RAD = 0.05
 #: Joint states older than this say nothing about the arm [s]: the relay publishes at ~50 Hz.
 JOINT_STALE_S = 0.5
-#: How far a stamp may lie ahead of the receipt clock [s]: the broadcaster stamps on this machine's clock, before the
-#: relay hands the state on, so a stamp further ahead is no measurement.
-JOINT_AHEAD_S = 0.05
 #: The UR5's joints in the order robot.yaml's ``joints`` lists them, after the arm's name prefix.
 UR_JOINTS = ("shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint", "wrist_1_joint", "wrist_2_joint",
              "wrist_3_joint")  # fmt: skip
@@ -74,11 +71,13 @@ class ArmDriveLock:
     def joints(self, stamp: float, names: Sequence[str], values: Sequence[float], now: float) -> None:
         """One joint state, measured at ``stamp`` and received at ``now``: the arm's joints among ``names``.
 
-        A stamp more than ``JOINT_AHEAD_S`` ahead of ``now`` is no measurement and changes nothing.  A joint keeps the
-        newest stamp it has seen, valid value or not, and takes only a sample newer than that: a late delivery can
-        neither bring back a position an invalid one dropped nor overwrite a newer one.
+        The broadcaster stamps on this machine's clock before the relay hands the state on, so a real stamp is never
+        ahead of ``now``: one that is changes nothing.  Every kept stamp is then no later than its receipt, and any
+        later measurement carries a later stamp.  A joint keeps the newest stamp it has seen, valid value or not, and
+        takes only a sample newer than that, so a late delivery can neither bring back a position an invalid one
+        dropped nor overwrite a newer measurement.
         """
-        if isfinite(stamp) and not (isfinite(now) and stamp <= now + JOINT_AHEAD_S):
+        if isfinite(stamp) and not (isfinite(now) and stamp <= now):
             return
         wanted = {joint for pose in self.poses.values() for joint in pose}
         for index, name in enumerate(names):
