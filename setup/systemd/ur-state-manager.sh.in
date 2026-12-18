@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts the ur_state_manager node (prepare/recover/ensure_ready/power_off).
+# Starts the ur_state_manager node (prepare/recover/power_off).
 # start_dashboard_client:=false -> the dashboard_client runs via clearpath-custom-ur-dashboard.service.
 # auto_recover:=false -> the auto_recover watcher is OFF: it would release the
 #   brakes and start external control via 'recover' (arm -> RUNNING). After a

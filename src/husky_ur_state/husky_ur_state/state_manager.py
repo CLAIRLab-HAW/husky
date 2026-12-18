@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Thin adapter onto the official 'robot_state_helper' (ur_robot_driver).
 
-It keeps the std_srvs/Trigger API (prepare / recover / ensure_ready / power_off) and the node name 'ur_state_manager'
+It keeps the std_srvs/Trigger API (prepare / recover / power_off) and the node name 'ur_state_manager'
 for its callers and delegates to the helper's SetMode action, which powers on, releases the brakes, unlocks a protective
 stop, restarts safety and (re)starts ExternalControl itself.  An E-stop is only reported, never released by software.
 
@@ -158,7 +158,6 @@ class StateManager(Node):
         self._lock = threading.Lock()  # never two processes at the same time
         self.create_service(Trigger, "~/prepare", self._srv_prepare, callback_group=self.cbg)
         self.create_service(Trigger, "~/recover", self._srv_recover, callback_group=self.cbg)
-        self.create_service(Trigger, "~/ensure_ready", self._srv_ensure_ready, callback_group=self.cbg)
         self.create_service(Trigger, "~/power_off", self._srv_power_off, callback_group=self.cbg)
 
         # ---- auto-recovery watcher (arm powered up late) -------------------
@@ -472,10 +471,6 @@ class StateManager(Node):
         return self._run_locked(self.prepare, response)
 
     def _srv_recover(self, _request, response):
-        return self._run_locked(self.recover, response)
-
-    def _srv_ensure_ready(self, _request, response):
-        # SetMode does "whatever is needed" anyway ─▶ identical to recover (including the CB3 wait).
         return self._run_locked(self.recover, response)
 
     def _srv_power_off(self, _request, response):

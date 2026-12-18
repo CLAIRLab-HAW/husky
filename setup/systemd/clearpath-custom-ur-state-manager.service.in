@@ -1,5 +1,5 @@
 [Unit]
-Description=UR state manager (prepare/recover/ensure_ready/power_off for the UR5)
+Description=UR state manager (prepare/recover/power_off for the UR5)
 # Start after the dashboard_client (which provides the dashboard services). If
 # clearpath-custom-ur-dashboard.service is not installed, this After= is a no-op.
 After=clearpath-manipulators.service clearpath-custom-ur-dashboard.service

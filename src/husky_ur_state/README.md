@@ -53,7 +53,6 @@ Each service translates into a `SetMode` goal to the `robot_state_helper`:
 |---|---|---|
 | `~/prepare` | `{RUNNING, play_program}` | Boot up to `RUNNING` + ExternalControl. **Idempotent:** if the arm is already `RUNNING` + safety `NORMAL`/`REDUCED` + ExternalControl active, `prepare` checks the requested controller and returns `success=True` **without** `robot_state_helper` (the demo also runs through on repeated starts). Otherwise it delegates; `robot_state_helper` skips completed steps on its own. A retry runs as `recover` (`stop_program`, a clean restart). |
 | `~/recover` | `[pstop-wait] {RUNNING, stop_program, play_program}` | After a safety violation: stop the program, restore `RUNNING`, restart (UR recommendation after a stop). The helper handles the safety handling. |
-| `~/ensure_ready` | like `recover` | `SetMode` does "whatever it takes" anyway → identical to `recover` (including the CB3 wait time). |
 | `~/power_off` | `{POWER_OFF, stop_program}` | Safely power off the arm. |
 
 Full service name = node name prefixed, e.g. `/a200_0553/manipulators/ur_state_manager/prepare`.
@@ -88,7 +87,7 @@ the OnRobot URCap, and no ROS service can power its tool connector (see
 `POWER_OFF`/`BOOTING`/`BACKDRIVE` are left untouched. The watcher requires explicit opt-in.
 
 > **CB3 special case:** `robot_state_helper` clears a protective stop *immediately*, but the
-> CB3 refuses this < 5 s after it was triggered. Therefore `recover`/`ensure_ready` read
+> CB3 refuses this < 5 s after it was triggered. Therefore `recover` reads
 > `dashboard_client/get_safety_mode` first and, on `PROTECTIVE_STOP`, wait briefly
 > (`protective_stop_wait`, default 6 s) **before** sending the goal.
 
@@ -138,7 +137,7 @@ ros2 service call /a200_0553/manipulators/ur_controller_mode_manager/mode/trajec
 ### Recovery logic (`~/recover`)
 
 The complete safety handling now lives in `robot_state_helper` (called from
-`recover`/`ensure_ready` via a `SetMode{RUNNING, stop_program, play_program}` goal):
+`recover` via a `SetMode{RUNNING, stop_program, play_program}` goal):
 
 | `safety_mode` | Handling by `robot_state_helper` |
 |---|---|
@@ -242,11 +241,8 @@ ros2 run husky_ur_state state_manager --ros-args -r __ns:=/a200_0553/manipulator
 # make the arm ready for operation (power on + release brakes + ExternalControl)
 ros2 service call /a200_0553/manipulators/ur_state_manager/prepare std_srvs/srv/Trigger
 
-# make ready again after a collision / protective-stop
+# make ready again after a collision / protective-stop, or regardless of state
 ros2 service call /a200_0553/manipulators/ur_state_manager/recover std_srvs/srv/Trigger
-
-# "just make it ready, regardless of state"
-ros2 service call /a200_0553/manipulators/ur_state_manager/ensure_ready std_srvs/srv/Trigger
 
 # safely power off
 ros2 service call /a200_0553/manipulators/ur_state_manager/power_off std_srvs/srv/Trigger

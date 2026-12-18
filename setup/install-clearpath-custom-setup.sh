@@ -32,7 +32,7 @@
 #     at boot
 #   - optional: clearpath-custom-ur-state-manager.service: starts the state
 #     manager out of the husky workspace
-#     (prepare/recover/ensure_ready/power_off) at boot
+#     (prepare/recover/power_off) at boot
 #     (including the extra controller --inactive + ur_controller_mode_manager --
 #     part of the same launch, no separate arm-controllers unit)
 #   - optional: clearpath-custom-manipulators-watchdog.timer: restarts
@@ -204,7 +204,7 @@ UR_DASH_WRAPPER="${BIN_DIR}/ur-dashboard.sh"
 UR_DASH_UNIT="clearpath-custom-ur-dashboard.service"
 UR_DASH_UNIT_PATH="/etc/systemd/system/${UR_DASH_UNIT}"
 
-# ur-state-manager: prepare/recover/ensure_ready/power_off services for the arm.
+# ur-state-manager: prepare/recover/power_off services for the arm.
 # Built (like rg6) and started by a boot service. Needs the
 # dashboard_client (clearpath-custom-ur-dashboard.service) -> starts the launch with start_dashboard_client:=false.
 USM_WRAPPER="${BIN_DIR}/ur-state-manager.sh"
