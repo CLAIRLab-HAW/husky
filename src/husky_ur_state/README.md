@@ -1,44 +1,51 @@
 # husky_ur_state
 
-Manages the state of an **already connected** UR5 (CB3) on the `a200`:
-make the arm ready for operation and restore it after a safety violation.
+Brings an **already connected** UR5 (CB3) on the `a200` to **ready**, restores ready after a safety violation, powers
+it off, and switches its command controllers per use case.
 
-> **A thin adapter over `robot_state_helper`.** The state machine itself is the official
-> **`robot_state_helper`** from the `ur_robot_driver`; this node keeps the familiar
-> `std_srvs/Trigger` API and the node name `ur_state_manager` and delegates to the
-> `ur_dashboard_msgs/action/SetMode` action of the `robot_state_helper`.
->
-> The `robot_state_helper` handles `power_on` → `brake_release` → `RUNNING`,
-> `unlock_protective_stop`, `restart_safety` on `VIOLATION`/`FAULT`, as well as
-> ExternalControl (headless: `resend_robot_program`, otherwise `play`) on its own. This
-> package's launch starts it along with the adapter.
+**Ready** is the one condition every decision here checks (`readiness.is_ready`): robot mode `RUNNING`, safety mode
+`NORMAL` or `REDUCED`, ExternalControl running. The node **does not move the arm** and sends no trajectories.
 
-It covers two tasks:
+| Name | What it is |
+|---|---|
+| `husky_ur_state` | this ROS package |
+| `state_manager` | its executable and Python module, class `StateManager` |
+| `ur_state_manager` | the ROS node, in the manipulators namespace |
+| `ur_controller_mode_manager/` | the namespace of the controller mode services, served by `ur_state_manager` |
+| `controller_modes` | the module that switches the command controllers (`ControllerModes`) |
+| `arm_state` | the module that reads robot mode, safety mode and ExternalControl (`ArmStateReader`) |
+| `ur_robot_state_helper` | the `ur_robot_driver` node whose `SetMode` action changes the robot mode |
+| `controller_manager` | the arm's ros2_control node, which runs every controller |
 
-1. **Make ready for operation** – `power_on` → `brake_release` → start ExternalControl.
-2. **Recovery after a safety violation** – the arm has dropped into a
-   lock/stop state after a collision / protective-stop and should be made ready again.
+The words for the arm's states, each with one meaning:
 
-> The node **does not move the arm** and does not send any trajectories. It only ensures
-> that the arm is powered, brakes are released, and it is ROS-controllable (ExternalControl active).
+| Word | Meaning |
+|---|---|
+| robot mode | the UR's `RobotMode` (`POWER_OFF`, `IDLE`, `RUNNING`, …), changed through `SetMode` |
+| safety mode | the UR's `SafetyMode` (`NORMAL`, `PROTECTIVE_STOP`, `FAULT`, …) |
+| controller mode | the one command controller selected for a use case (`trajectory`, `freedrive`, …) |
+| ready | see above |
+| prepare | make the arm ready; on a ready arm only confirm the trajectory controller mode |
+| recover | make the arm ready again with a fresh program start, after a safety violation |
+| bring-up | the sequence prepare and recover share: release, `SetMode` to `RUNNING`, verify ready |
+| power off | `SetMode` to `POWER_OFF`, after a release |
+| release | deactivate every active command controller |
+| unresolved | a `SetMode` or controller switch without an answer yet (`UNKNOWN`) or for good (`LOST`) |
 
 ## Features
 
-- **A thin adapter over `robot_state_helper`** — the official state machine from
-  `ur_robot_driver`, behind a familiar `std_srvs/Trigger` API and the node name
-  `husky_ur_state`.
-- **Late power-on needs no operator**: a watcher detects "powered, but
-  ExternalControl off" and calls `recover`, which forces a *fresh*
-  ExternalControl start so the driver syncs `Command=actual` — no position jump,
-  no protective stop.
-- **CB3-aware**: a protective stop is only cleared after the 5 s the CB3
-  insists on, so `recover` does not fail on a robot that is merely not ready
-  yet.
-- **Controller modes** (`trajectory` / `freedrive` / …) in the same node, including the extra controllers loaded
-  inactive.
-- **One operation at a time** — parallel calls are rejected rather than queued.
-- **Powering stays an operator decision**: `POWER_OFF`, `BOOTING` and
-  `BACKDRIVE` are left untouched.
+- **One node for the arm's transitions and its controller modes**, under one lock: no controller switch runs beside a
+  `SetMode` (see "Completion guarantees").
+- **`SetMode` by the official `robot_state_helper`**: it handles `power_on` → `brake_release` → `RUNNING`,
+  `unlock_protective_stop`, `restart_safety` on `VIOLATION`/`FAULT`, and ExternalControl (headless:
+  `resend_robot_program`, otherwise `play`). This package's launch starts it with the node.
+- **Verification after every `SetMode`**: the helper reports success at `RUNNING`, before a protective stop of the
+  CB3's brake release can fall; the bring-up checks ready itself and retries what a retry can heal.
+- **Late power-on needs no operator** (`auto_recover`, off by default): a watcher detects "powered, but
+  ExternalControl off" and calls `recover`, which forces a *fresh* ExternalControl start so the driver syncs
+  `Command=actual` — no position jump, no protective stop.
+- **CB3-aware**: a protective stop is only cleared after the 5 s the CB3 insists on.
+- **Powering stays an operator decision**: `POWER_OFF`, `BOOTING` and `BACKDRIVE` are left untouched.
 
 ## Tech Stack
 
@@ -51,23 +58,23 @@ Each service translates into a `SetMode` goal to the `robot_state_helper`:
 
 | Service | Delegates to `SetMode` | Effect |
 |---|---|---|
-| `~/prepare` | `{RUNNING, play_program}` | Boot up to `RUNNING` + ExternalControl. **Idempotent:** if the arm is already `RUNNING` + safety `NORMAL`/`REDUCED` + ExternalControl active, `prepare` checks the requested controller and returns `success=True` **without** `robot_state_helper` (the demo also runs through on repeated starts). Otherwise it delegates; `robot_state_helper` skips completed steps on its own. A retry runs as `recover` (`stop_program`, a clean restart). |
-| `~/recover` | `[pstop-wait] {RUNNING, stop_program, play_program}` | After a safety violation: stop the program, restore `RUNNING`, restart (UR recommendation after a stop). The helper handles the safety handling. |
-| `~/power_off` | `{POWER_OFF, stop_program}` | Safely power off the arm. |
+| `~/prepare` | `{RUNNING, play_program}` | Make the arm ready. **Idempotent:** on a ready arm it only confirms the trajectory controller mode, **without** `robot_state_helper`. Otherwise a bring-up; `robot_state_helper` skips completed steps on its own. A retry runs with `stop_program`, a clean restart. |
+| `~/recover` | `[pstop-wait] {RUNNING, stop_program, play_program}` | Make the arm ready again after a safety violation: stop the program, restore `RUNNING`, restart (UR recommendation after a stop). |
+| `~/power_off` | `{POWER_OFF, stop_program}` | Power the arm off, after a release. |
 
 Full service name = node name prefixed, e.g. `/a200_0553/manipulators/ur_state_manager/prepare`.
 
 ### Completion guarantees
 
-By default, prepare and recovery require a confirmed trajectory controller. A failed controller
-check returns a failed Trigger without repeating the power cycle. `ur_state_manager` holds the arm transitions and the
+By default, prepare and recover require the trajectory controller mode confirmed. A failed controller
+check returns a failed Trigger without repeating the bring-up. `ur_state_manager` holds the arm transitions and the
 controller modes in one node, under one lock and with one record of what is left unresolved; three invariants follow:
 
 1. **One at a time.** Every arm transition and every controller switch runs alone: a mode switch or release asked for
    during a prepare, recover or power-off is refused, as is a second transition.
-2. **Nothing after an unresolved one.** A `SetMode` or controller switch that timed out refuses every later call, of
-   either kind, until a later call sees its answer. A switch whose call ended in an exception has no answer, and keeps
-   refusing.
+2. **Nothing after an unresolved one.** A `SetMode` or controller switch that timed out (`UNKNOWN`) refuses every later
+   call, of either kind, until a later call sees its answer. A switch whose call ended in an exception (`LOST`) has no
+   answer, and keeps refusing.
 3. **A release before every SetMode.** A bring-up needs it confirmed. A power-off goes ahead after a definitive release
    failure (`switch_controller` refused, or never reached, with nothing left pending), never after an unresolved one.
 
@@ -96,11 +103,11 @@ the OnRobot URCap, and no ROS service can power its tool connector (see
 `POWER_OFF`/`BOOTING`/`BACKDRIVE` are left untouched. The watcher requires explicit opt-in.
 
 > **CB3 special case:** `robot_state_helper` clears a protective stop *immediately*, but the
-> CB3 refuses this < 5 s after it was triggered. Therefore `recover` reads
-> `dashboard_client/get_safety_mode` first and, on `PROTECTIVE_STOP`, wait briefly
+> CB3 refuses this < 5 s after it was triggered. Therefore every bring-up reads
+> `dashboard_client/get_safety_mode` first and, on `PROTECTIVE_STOP`, waits
 > (`protective_stop_wait`, default 6 s) **before** sending the goal.
 
-### Switching controllers per use case (`controller_modes`)
+### Controller modes (`controller_modes`)
 
 `ur_state_manager` also **switches the arm controllers at runtime**. Idea: ONE
 `controller_manager` hosts all controllers; the mutually exclusive **command controllers**
@@ -115,9 +122,9 @@ Clearpath: `joint_state_broadcaster`, `arm_0_joint_trajectory_controller`,
 ros2 launch husky_ur_state arm_controllers.launch.py namespace:=a200_0553
 ```
 
-Modes (default; `controller_mode_names`/`controller_mode_controllers` parameters overridable) — one
-`std_srvs/Trigger` service each, under `ur_controller_mode_manager/` (the `controller_modes_ns` parameter) in the manipulators
-namespace, the path every client calls:
+Controller modes (default; the `controller_mode_names`/`controller_mode_controllers` parameters override them, one
+controller per controller mode) — one `std_srvs/Trigger` service each, under `ur_controller_mode_manager/` (the
+`controller_modes_ns` parameter) in the manipulators namespace, the path every client calls:
 
 | Service | activates | Purpose |
 |---|---|---|
@@ -150,8 +157,8 @@ The complete safety handling now lives in `robot_state_helper` (called from
 
 | `safety_mode` | Handling by `robot_state_helper` |
 |---|---|
-| `NORMAL` / `REDUCED` | No violation → direct mode transition up to `RUNNING`. |
-| `PROTECTIVE_STOP` | `unlock_protective_stop` (the **adapter** waits ≥ 6 s beforehand, see above). |
+| `NORMAL` / `REDUCED` | No violation → straight to robot mode `RUNNING`. |
+| `PROTECTIVE_STOP` | `unlock_protective_stop` (`ur_state_manager` waits ≥ 6 s beforehand, see above). |
 | `SAFEGUARD_STOP` | Cleared by a physical reset; the transition waits for that. |
 | `VIOLATION` / `FAULT` | `restart_safety` (arm powers off), then boot up to `RUNNING`. |
 | `*_EMERGENCY_STOP` | Not clearable via software → error in the result, physically unlock the E-stop. |
@@ -159,7 +166,8 @@ The complete safety handling now lives in `robot_state_helper` (called from
 ### Prerequisites
 
 - The `ur_robot_driver` is running and connected to the UR5.
-- The `io_and_status_controller` is loaded/active — needed by the `robot_state_helper`, not by the gripper: since the URCap switch the RG6 is commanded over XML-RPC and no longer rides on a tool digital output (see [`tools`](../../../tools/README.md)).
+- The `io_and_status_controller` is loaded/active — needed by the `robot_state_helper`, not by the gripper: the RG6 is
+  commanded over XML-RPC, not over a tool digital output (see [`tools`](../../../tools/README.md)).
   The `robot_state_helper` subscribes to `robot_mode`/`safety_mode`/`robot_program_running`
   from it and calls `resend_robot_program`.
 - **The `robot_state_helper` node is running.** Clearpath does **not** start it; this launch
@@ -168,8 +176,8 @@ The complete safety handling now lives in `robot_state_helper` (called from
   `power_on`/`brake_release`/`unlock_protective_stop`. Check with
   `ros2 action list | grep set_mode` or `ros2 pkg executables ur_robot_driver | grep robot_state_helper`.
 - **The `dashboard_client` node is running.** Clearpath does **not** start it in the headless
-  setup – `robot_state_helper` needs `restart_safety`/`play` (CB3) from it, the adapter
-  `get_safety_mode`. This launch therefore starts it by default
+  setup – `robot_state_helper` needs `restart_safety`/`play` (CB3) from it, `ur_state_manager`
+  `get_robot_mode`, `get_safety_mode` and `program_running`. This launch therefore starts it by default
   (`start_dashboard_client:=true`). Alternatively manually:
 
   ```bash
@@ -190,20 +198,27 @@ The complete safety handling now lives in `robot_state_helper` (called from
 
 ### Parameters
 
-### `husky_ur_state` (adapter)
+### `ur_state_manager`
+
+Every name is relative: the node runs in the manipulators namespace.
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `set_mode_action` | `ur_robot_state_helper/set_mode` | Action name of the `robot_state_helper`, relative like the others: the node runs in the manipulators namespace. |
-| `dashboard_ns` | `dashboard_client` | For `get_safety_mode` + `get_robot_mode` (CB3 wait time / idempotent `prepare` pre-check). |
-| `io_status_ns` | `io_and_status_controller` | For `robot_program_running` (ExternalControl active? → idempotent `prepare` pre-check). |
-| `service_timeout` | `10.0` | Timeout when waiting for action server/service (s). |
-| `controller_manager` | `controller_manager` | The arm's controller_manager, relative. |
-| `controller_mode_names` / `controller_mode_controllers` | `trajectory`, `freedrive`, … | The modes and their controllers, as parallel arrays. |
-| `controller_modes_ns` | `ur_controller_mode_manager` | Where the mode services live, relative. |
-| `action_timeout` | `120.0` | Max. wait time for the `SetMode` result (mode transition). |
-| `protective_stop_wait` | `6.0` | Wait time before the `SetMode` goal on `PROTECTIVE_STOP` (CB3 ≥ 5 s). |
-| `auto_recover` | `false` | Watcher that automatically runs `recover` after late power-on (see above). `false` → off. |
+| `set_mode_action` | `ur_robot_state_helper/set_mode` | The `robot_state_helper`'s `SetMode` action. |
+| `dashboard_ns` | `dashboard_client` | For robot mode, safety mode and `program_running` (`ArmStateReader`). |
+| `io_status_ns` | `io_and_status_controller` | For `robot_program_running` and the topics `SetMode` is primed on. |
+| `controller_manager` | `controller_manager` | The arm's controller_manager. |
+| `controller_mode_names` / `controller_mode_controllers` | `trajectory`, `freedrive`, … | The controller modes and their controllers, as parallel arrays, each name and controller once. |
+| `controller_modes_ns` | `ur_controller_mode_manager` | Where the controller mode services live. |
+| `trajectory_controller_mode` | `trajectory` | The controller mode prepare and recover confirm at the end. |
+| `ensure_trajectory_controller_mode` | `true` | `false` → prepare and recover leave the controller mode alone. |
+| `release_before_power_cycle` | `true` | Release the command controllers before every `SetMode`; `false` → no release. |
+| `service_timeout` | `10.0` | Wait for a service or an action server, and for a service answer (s). |
+| `action_timeout` | `120.0` | Wait for the `SetMode` result (s). |
+| `protective_stop_wait` | `6.0` | Wait before the `SetMode` goal on `PROTECTIVE_STOP` (CB3 ≥ 5 s). |
+| `verify_ready_timeout` | `20.0` | How long a bring-up polls for ready after `SetMode` (s). |
+| `bringup_attempts` | `3` | Bring-up attempts in all; only a retryable verdict repeats one. |
+| `auto_recover` | `false` | Watcher that runs `recover` after a late power-on (see above). |
 | `auto_recover_period` | `5.0` | Check interval of the watcher (s). |
 | `auto_recover_settle` | `2` | This many consistent "must recover" observations before acting (debounces boot/`prepare` transitions). |
 
@@ -235,7 +250,7 @@ source install/setup.bash
 ## Usage
 
 ```bash
-# starts dashboard_client + robot_state_helper + ur_state_manager (adapter)
+# starts dashboard_client + robot_state_helper + ur_state_manager
 # headless_mode:=true; robot_ip is robot.yaml's
 ros2 launch husky_ur_state husky_ur_state.launch.py namespace:=a200_0553 robot_ip:=192.168.131.40
 
@@ -243,20 +258,20 @@ ros2 launch husky_ur_state husky_ur_state.launch.py namespace:=a200_0553 robot_i
 ros2 launch husky_ur_state husky_ur_state.launch.py namespace:=a200_0553 robot_ip:=192.168.131.40 \
     start_dashboard_client:=false
 
-# or just the adapter directly (requires robot_state_helper to already be running):
+# or just the node (requires robot_state_helper to be running already):
 ros2 run husky_ur_state state_manager --ros-args -r __ns:=/a200_0553/manipulators
 ```
 
 ### Using
 
 ```bash
-# make the arm ready for operation (power on + release brakes + ExternalControl)
+# make the arm ready (power on + release brakes + ExternalControl)
 ros2 service call /a200_0553/manipulators/ur_state_manager/prepare std_srvs/srv/Trigger
 
-# make ready again after a collision / protective-stop, or regardless of state
+# make it ready again after a collision / protective stop, or regardless of state
 ros2 service call /a200_0553/manipulators/ur_state_manager/recover std_srvs/srv/Trigger
 
-# safely power off
+# power it off
 ros2 service call /a200_0553/manipulators/ur_state_manager/power_off std_srvs/srv/Trigger
 ```
 
@@ -272,19 +287,18 @@ For the workspace to be found, it must be listed under
 ## Running Tests
 
 The suite covers the decisions that would otherwise only be reachable on the real arm — emergency stop, protective
-stop, safety violation, an arm powered on with ExternalControl paused, and which controller has to go off before the
-next one comes on. They live in `readiness.py` and `switching.py`, which import no ROS at all, so the tests run on any
-machine:
+stop, safety violation, an arm powered on with ExternalControl paused, which controller has to go off before the next
+one comes on — and drives the node's real service callbacks with stand-in ROS clients through every order its three
+invariants guard. `readiness.py`, `switching.py` and `transitions.py` import no ROS at all; the rest loads with
+stand-in modules, so the tests run on any machine:
 
 ```bash
-uv run pytest ur-state                # from the husky root
+uv run pytest tests/ur_state          # from the husky root
 ```
 
-They also come along in the plain root run (`uv run pytest`), which collects them by path — this package is not a
-`uv` workspace member and deliberately has no `pyproject.toml` (see `tests/conftest.py`).
-
-`colcon test --packages-select husky_ur_state` runs nothing: the package declares no ament linters, because the
-workspace formats with black and runs no other linter.
+The package is no `uv` member and has no `pyproject.toml`; `tests/ur_state/conftest.py` puts its source on the path.
+`colcon test --packages-select husky_ur_state` runs nothing: the package declares no ament linters, as the workspace
+lints with ruff.
 
 ## Related
 

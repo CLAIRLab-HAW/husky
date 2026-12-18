@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""The arm's state and its command controllers, in one node: a thin adapter onto 'robot_state_helper' (ur_robot_driver).
+"""ur_state_manager: the arm's robot mode transitions and its controller modes, in one node, under one lock.
 
-It serves the std_srvs/Trigger API prepare / recover / power_off, delegating to the helper's SetMode action (power on,
-brakes, protective stop, safety, ExternalControl; an E-stop is only reported), and the controller modes under
-``ur_controller_mode_manager/`` (``controller_modes``).  One node, so one lock and one record of what is unresolved:
-no controller switch runs beside a SetMode, and nothing runs while either is unresolved (README, "Completion
-guarantees").  It adds the CB3's wait after a protective stop, verification + retry after SetMode (``_bringup``),
-priming the helper's topics (``_prime_state_helper``) and a dashboard fallback for the program status.
+It serves prepare / recover / power_off (std_srvs/Trigger), which change the robot mode through the SetMode action of
+'robot_state_helper' (ur_robot_driver), and the controller modes under ``ur_controller_mode_manager/``
+(``controller_modes``).  One lock and one record of what is unresolved: no controller switch runs beside a SetMode,
+and nothing runs while either is unresolved (README, "Completion guarantees").  It adds the CB3's wait after a
+protective stop, the bring-up's verification and retry (``_bringup``) and the priming of the helper's topics
+(``_prime_state_helper``); ``arm_state`` reads the arm's state.
 """
 
 import threading

@@ -1,4 +1,4 @@
-"""Is the UR5 in service, and if not: retry or give up?
+"""Is the UR5 ready, and if not: retry or give up?
 
 The decisions ``state_manager`` makes over and over, lifted out of the node so that they can be walked through without
 an arm.  Their input is always the triple robot mode, safety mode, ExternalControl status, and each may be ``None``
@@ -72,9 +72,9 @@ def needs_recover(robot_mode: str | None, program_running: bool | None) -> bool:
 
 
 def is_ready(robot_mode: str | None, safety: str | None, program_running: bool | None) -> bool:
-    """Is the arm in service: RUNNING, safety fine, ExternalControl running?
+    """Is the arm ready: robot mode RUNNING, a ready safety mode, ExternalControl running?
 
-    The idempotence check of ``prepare`` (already in service -> no ``robot_state_helper`` needed) and the success
+    The idempotence check of ``prepare`` (already ready -> no ``robot_state_helper`` needed) and the success
     condition of the bring-up verification share this one predicate, so they can not drift apart.
     """
     return robot_mode == "RUNNING" and safety in READY_SAFETY_MODES and program_running is True
