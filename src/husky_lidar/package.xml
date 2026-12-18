@@ -20,12 +20,14 @@
   <depend>tf2_ros</depend>
   <depend>urdf</depend>
 
+  <exec_depend>ament_index_python</exec_depend>
   <exec_depend>husky_launch</exec_depend>
+  <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
 
-  <!-- the drivers the launch starts, by model: rslidar_sdk from apt, Blickfeld's built from source (setup/'s
-       installer), and the models' descriptions -->
+  <!-- the drivers the launch starts, by model, and the models' descriptions.  blickfeld_qb2_ros2_driver is no
+       dependency: only model qb2 needs it, and setup/'s installer builds it from source; an RS16 robot omits it. -->
   <exec_depend>qb2_description</exec_depend>
   <exec_depend>rs16_description</exec_depend>
   <exec_depend>rslidar_sdk</exec_depend>
