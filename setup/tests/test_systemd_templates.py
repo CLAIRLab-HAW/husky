@@ -41,7 +41,11 @@ def test_template_is_installed_and_verified(rel):
 
 @pytest.mark.parametrize("rel", TEMPLATES)
 def test_every_placeholder_is_an_installer_variable(rel):
-    assigned = set(re.findall(r"^\s*([A-Z_][A-Z0-9_]*)=", INSTALLER.read_text(), re.MULTILINE))
+    text = INSTALLER.read_text()
+    assigned = set(re.findall(r"^\s*([A-Z_][A-Z0-9_]*)=", text, re.MULTILINE))
+    assigned |= {
+        name for names in re.findall(r"^\s*read -r ([A-Z_][A-Z0-9_ ]*) <", text, re.MULTILINE) for name in names.split()
+    }
     missing = set(PLACEHOLDER.findall((SETUP / rel).read_text())) - assigned
     assert not missing, f"{rel} names {sorted(missing)}, which the installer never sets"
 

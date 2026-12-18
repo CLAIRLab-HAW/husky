@@ -29,7 +29,8 @@ def test_shipping_profile_matches_bash(tmp_path):
     assert len(entries) == 25
     expected = {}
     for key, source in entries:
-        script = "REAL_USER=robot\nUSER_HOME=/home/robot\n" + config + renderer + f'\nprintf "%s\\n" "${key}"\n'
+        script = f"REAL_USER=robot\nUSER_HOME=/home/robot\nROBOT_YAML_SRC={SETUP / 'config/robot.yaml'}\n"
+        script += config + renderer + f'\nprintf "%s\\n" "${key}"\n'
         script += 'render_template "$1"' if source.endswith(".in") else 'cat "$1"'
         output = subprocess.check_output(["bash", "-ec", script, "_", str(SETUP / source)], cwd=tmp_path, text=True)
         dest, content = output.split("\n", 1)
@@ -48,6 +49,19 @@ def test_variables_come_from_robot_yaml():
     config["system"]["username"] = "bad user"
     with pytest.raises(ValueError):
         plugin.variables(config)
+
+
+def test_the_bash_installer_reads_the_arm_and_namespace_from_robot_yaml(tmp_path):
+    installer = (SETUP / "install-clearpath-custom-setup.sh").read_text()
+    config = installer[installer.index('HUSKY_REPO_URL="') : installer.index("# --- arguments")]
+    robot = yaml.safe_load((SETUP / "config/robot.yaml").read_text())
+    robot["system"]["ros2"]["namespace"] = "other"
+    robot["manipulators"]["arms"][0]["robot_ip"] = "192.0.2.3"
+    (tmp_path / "robot.yaml").write_text(yaml.safe_dump(robot))
+    script = f'ROBOT_YAML_SRC={tmp_path / "robot.yaml"}\n{config}\nprintf \'%s %s\\n\' "$ARM_ROBOT_IP" "$MANIP_NS"'
+    out = subprocess.check_output(["bash", "-ec", script], cwd=tmp_path, text=True)
+    assert out.split() == ["192.0.2.3", "/other/manipulators"]
+    assert "192.168.131.40" not in config, "the address is robot.yaml's alone"
 
 
 def test_unresolved_token_fails_before_deployment(tmp_path):
