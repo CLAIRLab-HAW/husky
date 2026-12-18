@@ -7,7 +7,7 @@ stop, restarts safety and (re)starts ExternalControl itself.  An E-stop is only 
 
 The adapter adds the CB3's wait of >=5 s after a protective stop, verification + retry after every SetMode against the
 CB3's brake-release p-stop (``_bringup``), priming the helper's mode topics (``_prime_state_helper``), a controller
-release before the mode cycle (``_release_command_controllers``) and a dashboard fallback for the program status.
+release and hold of the controllers around every mode cycle (``_hold``) and a dashboard fallback for the program status.
 All names are parameters; the services' SetMode goals are in the package README, section "Provided Services".
 """
 
@@ -126,9 +126,9 @@ class StateManager(Node):
         self.cli_trajectory_mode = self.create_client(
             Trigger, f"{mode_manager_ns}/mode/{self.trajectory_mode}", callback_group=self.cbg
         )
-        self.cli_release = self.create_client(Trigger, f"{mode_manager_ns}/release", callback_group=self.cbg)
         self.cli_hold = self.create_client(Trigger, f"{mode_manager_ns}/hold", callback_group=self.cbg)
         self.cli_unhold = self.create_client(Trigger, f"{mode_manager_ns}/unhold", callback_group=self.cbg)
+        self.cli_released = self.create_client(Trigger, f"{mode_manager_ns}/released", callback_group=self.cbg)
 
         # Priming publishers (``_prime_state_helper``).  Deliberately VOLATILE: nothing may latch that later lands as a
         # stale sample with a late joiner - the GPIOController remains the owner of the topics.
@@ -331,11 +331,6 @@ class StateManager(Node):
             return True, "arm ready, trajectory check disabled"
         return self._controller_call(self.cli_trajectory_mode).trigger()
 
-    def _release_command_controllers(self):
-        if not self.release_before_power_cycle:
-            return Result(Outcome.SUCCESS, "release disabled")
-        return self._controller_call(self.cli_release)
-
     def _verify_ready(self, timeout):
         """Poll until settled or the verification budget expires."""
         deadline = time.monotonic() + max(0.0, timeout)
@@ -350,45 +345,53 @@ class StateManager(Node):
 
     def _transition(self, stop_program):
         self._wait_if_protective_stop()
-        released = self._release_command_controllers()
-        if released.outcome is not Outcome.SUCCESS:
-            return Result(Outcome.STOPPED, f"controller release failed: {released.detail}")
         return self._set_mode(RobotMode.RUNNING, stop_program=stop_program, play_program=True)
 
     def _hold(self):
-        """Take the mode manager's hold on mode switches; ``None`` when held or no release is configured."""
+        """Hold the mode manager's controllers, released, against every other caller; ``None`` when held or not set up.
+
+        The mode manager releases and holds in one locked step, so no controller change can start before the hold.
+        """
         if not self.release_before_power_cycle:
             return None
         held = self._controller_call(self.cli_hold)
-        return None if held.outcome is Outcome.SUCCESS else (False, f"mode switches not held: {held.detail}")
+        return None if held.outcome is Outcome.SUCCESS else (False, f"controllers not held: {held.detail}")
+
+    def _released(self):
+        """``None`` when no command controller is active under the hold; a bring-up needs the release confirmed."""
+        if not self.release_before_power_cycle:
+            return None
+        released = self._controller_call(self.cli_released)
+        return None if released.outcome is Outcome.SUCCESS else (False, f"controller release failed: {released.detail}")
 
     def _unhold(self):
-        """Lift that hold; ``None`` when lifted or never taken."""
+        """Lift the hold; ``None`` when lifted or not set up."""
         if not self.release_before_power_cycle:
             return None
         lifted = self._controller_call(self.cli_unhold)
-        return None if lifted.outcome is Outcome.SUCCESS else (False, f"mode switches not released: {lifted.detail}")
+        return None if lifted.outcome is Outcome.SUCCESS else (False, f"controllers not released: {lifted.detail}")
 
     def _activate(self):
-        """The trajectory controller once the arm is ready: the hold comes off just for this switch."""
+        """The trajectory controller once the arm is ready: the hold comes off just before this switch."""
         return self._unhold() or self._ensure_trajectory_mode()
 
     def _bringup(self, stop_program_first):
-        """Release, SetMode and verification under the hold, so no other caller switches a controller meanwhile.
+        """Release, SetMode and verification under the hold, so no other caller changes a controller meanwhile.
 
-        The hold stays while a SetMode or controller call is unresolved, as such an outcome blocks every transition.
+        A success has lifted the hold in ``_activate``.  A failure lifts it here, unless a SetMode or controller call
+        is unresolved: such an outcome blocks every transition, and the hold stays with it.
         """
         refused = self._hold()
         if refused:
             return refused
-        ok, detail = bringup(
+        ok, detail = self._released() or bringup(
             self.bringup_attempts,
             stop_program_first,
             self._transition,
             lambda: self._verify_ready(self.verify_ready_timeout),
             self._activate,
         )
-        if self._goal.acceptance is None and self._controller_request is None:
+        if not ok and self._goal.acceptance is None and self._controller_request is None:
             lifted = self._unhold()
             if lifted:
                 self.get_logger().warn(lifted[1])
@@ -413,23 +416,13 @@ class StateManager(Node):
         return self._bringup(stop_program_first=True)
 
     def power_off(self):
-        """Power the arm down safely: hold the mode switches, release the command controllers, then SetMode.
+        """Power the arm down safely: the controllers released and held, then SetMode.
 
-        The hold stays after it (an arm switched off takes no controller); the next prepare or recover lifts it.  On a
-        program stop the driver reports its command interfaces as unavailable anyway; the release makes that orderly.
+        A definitive release failure still powers off; an unresolved one does not.  The hold stays after it (an arm
+        switched off takes no controller); the next prepare or recover lifts it.  On a program stop the driver reports
+        its command interfaces as unavailable anyway; the release makes that orderly.
         """
-        refused = self._hold()
-        if refused:
-            return refused
-        released = self._release_command_controllers()
-        # Held, nobody else can start a switch: when the hold can be taken again, the failed release left none pending.
-        if released.outcome is Outcome.FAILED and self._hold():
-            released = Result(Outcome.UNKNOWN, f"controller release unresolved: {released.detail}")
-        if released.outcome is Outcome.UNKNOWN:
-            return released.trigger()
-        if released.outcome is Outcome.FAILED:
-            self.get_logger().warn(f"release failed before power off: {released.detail}")
-        return self._set_mode(RobotMode.POWER_OFF, stop_program=True, play_program=False).trigger()
+        return self._hold() or self._set_mode(RobotMode.POWER_OFF, stop_program=True, play_program=False).trigger()
 
     # ======================================================================
     # auto recovery: brings the arm up after a late power-up with no manual step

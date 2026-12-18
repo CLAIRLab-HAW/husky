@@ -61,11 +61,12 @@ Full service name = node name prefixed, e.g. `/a200_0553/manipulators/ur_state_m
 
 By default, prepare and recovery require a confirmed trajectory controller. A failed controller
 check returns a failed Trigger without repeating the power cycle. A configured release must
-succeed before bring-up. Every transition takes the mode manager's `~/hold` first, which refuses every mode switch
-of any caller (a release stays allowed), so none can run between the release and `SetMode`. Prepare and recover keep
-it through the verification and lift it with `~/unhold` only to activate the trajectory controller; power-off keeps it
-until the next prepare or recover. Power-off still proceeds on a definitive release failure, not on one left
-unresolved. A transition left unresolved keeps the hold; restarting the mode manager drops it.
+succeed before bring-up (`~/released` confirms it). Every transition first takes the mode manager's `~/hold`, which
+releases the command controllers and refuses every later controller change of any other caller, mode switch and
+release alike, in one locked step: nothing can run beside `SetMode`. Prepare and recover keep it through the
+verification and lift it with `~/unhold` only to activate the trajectory controller; power-off keeps it until the
+next prepare or recover. Power-off still proceeds on a definitive release failure, not on one left unresolved. A
+transition left unresolved keeps the hold; restarting the mode manager drops it.
 Program observations expire after one second of local receipt time. Older samples need
 a dashboard refresh, which assumes the headless ExternalControl deployment.
 
@@ -121,8 +122,9 @@ Modes (default; `mode_names`/`mode_controllers` parameters overridable) — one
 | `~/mode/passthrough` | `passthrough_trajectory_controller` | trajectory streaming |
 | `~/release` | – | deactivate all command controllers (arm free) |
 | `~/active` | – | report the active command controller |
-| `~/hold` | – | refuse every mode switch until `~/unhold`; `~/release` stays allowed (`ur_state_manager`'s transitions) |
-| `~/unhold` | – | allow mode switches again |
+| `~/hold` | – | release all command controllers and refuse every other change until `~/unhold` (`ur_state_manager`'s transitions) |
+| `~/unhold` | – | allow controller changes again |
+| `~/released` | – | `success` when no command controller is active |
 
 A switch activates the target controller and **deactivates** the other command controllers
 that are currently active (via `switch_controller`, `STRICT`).

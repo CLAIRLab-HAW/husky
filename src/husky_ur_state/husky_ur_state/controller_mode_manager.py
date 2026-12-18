@@ -67,6 +67,7 @@ class ControllerModeManager(Node):
         self.create_service(Trigger, "~/active", self._srv_active, callback_group=self.cbg)
         self.create_service(Trigger, "~/hold", self._srv_hold, callback_group=self.cbg)
         self.create_service(Trigger, "~/unhold", self._srv_unhold, callback_group=self.cbg)
+        self.create_service(Trigger, "~/released", self._srv_released, callback_group=self.cbg)
 
         self.get_logger().info(f"ur_controller_mode_manager ready. cm={cm} modes={', '.join(self.mode_names)}")
 
@@ -144,12 +145,18 @@ class ControllerModeManager(Node):
         return True, f"Disabled: {', '.join(active)}"
 
     def hold(self):
-        """Refuse every later mode switch; a release stays allowed, as it only deactivates.
+        """Refuse every later controller change of any caller, and release the command controllers, in one locked step.
 
-        Run under the lock like any switch, so it succeeds only when no switch is running or unresolved.
+        ``success`` unless the release is left unresolved: a definitive release failure still holds, and ~/released
+        tells it from a confirmed one.
         """
         self._held = True
-        return True, "mode switches held"
+        ok, msg = self.release()
+        if ok:
+            return True, f"held; {msg}"
+        if self._pending_switch is not None and not self._pending_switch.done():
+            return False, f"held, release unresolved: {msg}"
+        return True, f"held; release failed: {msg}"
 
     def unhold(self):
         self._held = False
@@ -169,7 +176,7 @@ class ControllerModeManager(Node):
                 pending, self._pending_switch = self._pending_switch, None
                 pending.result()
             if self._held and not holding:
-                response.success, response.message = False, "mode switches held for an arm transition"
+                response.success, response.message = False, "controllers held for an arm transition"
                 return response
             ok, msg = fn()
             response.success, response.message = ok, msg
@@ -184,13 +191,23 @@ class ControllerModeManager(Node):
         return self._run_locked(lambda: self.set_mode(mode), response)
 
     def _srv_release(self, _request, response):
-        return self._run_locked(self.release, response, holding=True)
+        return self._run_locked(self.release, response)
 
     def _srv_hold(self, _request, response):
         return self._run_locked(self.hold, response, holding=True)
 
     def _srv_unhold(self, _request, response):
         return self._run_locked(self.unhold, response, holding=True)
+
+    def _srv_released(self, _request, response):
+        """``success`` is the typed answer: list_controllers reads no command controller active."""
+        snapshot = self._snapshot()
+        if snapshot is None:
+            response.success, response.message = False, "list_controllers failed"
+        else:
+            response.success = not snapshot.active
+            response.message = f"active: {', '.join(snapshot.active)}" if snapshot.active else "none active"
+        return response
 
     def _srv_active(self, _request, response):
         snapshot = self._snapshot()
