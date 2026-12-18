@@ -86,8 +86,9 @@ def test_a_joint_faster_than_the_threshold_makes_the_arm_move():
 
 
 def test_a_joint_at_the_threshold_is_at_rest():
-    verdict, values = arm_joints_status({"wrist_3_joint": (0.0, MOTION_EPS, 0.0)}, 0.01, TIMEOUT_S, 125.0, MOTION_EPS)
-    assert verdict.message == "1 of 6 joints, at rest" and values["moving"] == "false"
+    joints = {f"joint_{i}": (0.0, 0.0, 0.0) for i in range(5)} | {"wrist_3_joint": (0.0, MOTION_EPS, 0.0)}
+    verdict, values = arm_joints_status(joints, 0.01, TIMEOUT_S, 125.0, MOTION_EPS)
+    assert verdict.message == "6 joints, at rest" and values["moving"] == "false"
 
 
 def test_on_a_switched_off_arm_motion_is_unknown_and_the_message_stays():

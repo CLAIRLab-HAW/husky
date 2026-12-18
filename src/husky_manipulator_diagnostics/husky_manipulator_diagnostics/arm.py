@@ -287,8 +287,9 @@ def arm_joints_status(joints, joint_state_age, timeout, rate_hz, motion_eps, arm
             values[f"{short}_effort"] = f"{eff:.2f}"
         if math.isfinite(vel) and abs(vel) > motion_eps:
             moving = True
-    # A joint without a velocity could be the one that moves: "at rest" needs every velocity.
-    if not moving and not all(math.isfinite(vel) for _pos, vel, _eff in joints.values()):
+    # A joint without a velocity, or missing from the stream, could be the one that moves: "at rest" needs all six.
+    velocities = [vel for _pos, vel, _eff in joints.values() if math.isfinite(vel)]
+    if not moving and len(velocities) < UR_JOINT_COUNT:
         moving = None
     # On an unpowered arm the velocity is pure noise -- the statement about motion would be made up.
     values["moving"] = UNKNOWN if arm_off else flag(moving)

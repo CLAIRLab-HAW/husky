@@ -226,3 +226,8 @@ def test_unknown_velocities_are_no_rest():
     assert (verdict.level, values["moving"]) == (WARN, "unknown") and verdict.message.endswith("motion unknown")
     fast = {f"j{i}": (0.1, nan if i else 0.5, 0.0) for i in range(6)}
     assert arm_joints_status(fast, 0.01, TIMEOUT_S, 125.0, 0.02)[1]["moving"] == "true", "one fast joint is motion"
+
+
+def test_a_joint_missing_from_the_stream_is_no_rest():
+    verdict, values = arm_joints_status({f"j{i}": (0.1, 0.0, 0.0) for i in range(5)}, 0.01, TIMEOUT_S, 125.0, 0.02)
+    assert values["moving"] == "unknown" and verdict.message == "5 of 6 joints, motion unknown"
