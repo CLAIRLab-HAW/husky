@@ -30,8 +30,8 @@ MIN_FIT = 0.60
 #: How much better than AMCL's own pose a correction must fit -- a few percent are noise, not a better pose.
 MIN_GAIN = 0.10
 #: The search, coarse then fine: (step in x/y [m], step in yaw [rad], half span in x/y [m], half span in yaw [rad]).
-#: The coarse stage covers a start 0.6 m and 30 deg off; the fine one settles to 2 cm and 0.5 deg.
-STAGES = ((0.10, math.radians(2.0), 0.6, math.radians(30.0)), (0.02, math.radians(0.5), 0.12, math.radians(3.0)))
+#: The coarse pass covers a start 0.6 m and 30 deg off; the fine one settles to 2 cm and 0.5 deg.
+PASSES = ((0.10, math.radians(2.0), 0.6, math.radians(30.0)), (0.02, math.radians(0.5), 0.12, math.radians(3.0)))
 #: Scan returns farther than this are left out [m]: the map's far edges are where SLAM saw least.
 MAX_RANGE_M = 8.0
 #: initialpose's doubt: 5 cm and 1.7 deg -- AMCL's particles start around a measured pose, not a guess.
@@ -53,13 +53,13 @@ def fit(grid: np.ndarray, origin_xy: Sequence[float], resolution_m: float, point
     return float(hits.mean()) if len(points) else 0.0
 
 
-def search(grid: np.ndarray, origin_xy, resolution_m: float, points: np.ndarray, start, stages=STAGES):
+def search(grid: np.ndarray, origin_xy, resolution_m: float, points: np.ndarray, start, passes=PASSES):
     """The best-fitting pose around ``start``, coarse then fine.
 
     :returns: ``(fit, (x, y, yaw))``.
     """
     best = (fit(grid, origin_xy, resolution_m, points, start), tuple(start))
-    for step_xy, step_yaw, span_xy, span_yaw in stages:
+    for step_xy, step_yaw, span_xy, span_yaw in passes:
         bx, by, byaw = best[1]
         offsets_xy = np.arange(-span_xy, span_xy + 1e-9, step_xy)
         for dyaw in np.arange(-span_yaw, span_yaw + 1e-9, step_yaw):
