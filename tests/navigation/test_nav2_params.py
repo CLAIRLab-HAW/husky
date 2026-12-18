@@ -14,7 +14,7 @@ import pytest
 import yaml
 
 from husky_lidar import models
-from husky_navigation import wiring
+from husky_navigation import costmaps, wiring
 
 PARAMS_PATH = Path(__file__).resolve().parents[2] / "src" / "husky_navigation" / "config" / "nav2_params.yaml"
 ROBOT_YAML = Path(__file__).resolve().parents[2] / "setup" / "config" / "robot.yaml"
@@ -164,7 +164,20 @@ def test_both_costmaps_clear_with_the_rs16s_frustum_alone(params, model):
 
 
 def test_the_robot_carries_the_lidar_the_costmaps_are_set_for():
-    assert models.robot_model(ROBOT_YAML) is models.RS16, "nav2_params.yaml clears for the RS16 alone (R88)"
+    assert models.robot_model(ROBOT_YAML).name == costmaps.CLEARING_LIDAR == models.RS16.name, "R88"
+
+
+def test_the_launch_refuses_a_lidar_the_costmaps_are_not_set_for():
+    costmaps.check_lidar(models.RS16.name)
+    with pytest.raises(ValueError, match="R88"):
+        costmaps.check_lidar(models.QB2.name)
+    launch = (PARAMS_PATH.parents[1] / "launch" / "navigation.launch.py").read_text(encoding="utf-8")
+    assert "costmaps.check_lidar(" in launch
+
+
+def test_the_launch_reads_the_lidar_from_the_first_robot_yaml(tmp_path):
+    assert costmaps.robot_lidar((str(tmp_path / "missing.yaml"), str(ROBOT_YAML))) == "rs16"
+    assert costmaps.robot_lidar((str(tmp_path / "missing.yaml"),)) is None
 
 
 def test_the_base_turns_on_the_spot_and_counts_it_as_progress(params):

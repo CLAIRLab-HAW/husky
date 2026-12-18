@@ -5,6 +5,7 @@ localization:=none    static_transform_publisher supplies map ─▶ odom
 localization:=amcl    AMCL against the stored map (needs scans)
 localization:=slam    slam_toolbox maps and supplies map ─▶ odom itself, and the map -- no stored one then
 use_sim_time:=true    on the /clock of a simulator plant, whose sensors and TF it stamps
+lidar_model:=<name>   the lidar the costmaps see; robot.yaml's when not given, and only the one they are set for starts
 
 The default is NONE: without scans an AMCL publishes no transform at all, and the TF chain would stand still while
 the fault seems to lie in the costmaps.  All topic and frame names come from husky_navigation.wiring.
@@ -18,7 +19,8 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node, SetParameter
 from nav2_common.launch import ReplaceString, RewrittenYaml
 
-from husky_navigation import share, wiring
+from husky_lidar import models
+from husky_navigation import costmaps, share, wiring
 
 _HERE = str(share())
 PARAMS = os.path.join(_HERE, "config", "nav2_params.yaml")
@@ -47,6 +49,10 @@ def _setup(context, *args, **kwargs):
     localization = LaunchConfiguration("localization").perform(context)
     sim_time = LaunchConfiguration("use_sim_time").perform(context) == "true"
     map_file = LaunchConfiguration("map").perform(context)
+    # Without a robot.yaml (a bare sim plant) the lidar is the one the sims cast by default.
+    costmaps.check_lidar(
+        LaunchConfiguration("lidar_model").perform(context) or costmaps.robot_lidar() or models.DEFAULT_MODEL
+    )
 
     params = _in_namespace(PARAMS, namespace)
     common = dict(namespace=namespace, output="screen", remappings=wiring.TF_REMAPS)
@@ -223,6 +229,11 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "map",
                 default_value="empty_room.yaml",
+            ),
+            DeclareLaunchArgument(
+                "lidar_model",
+                default_value="",
+                description="the lidar model (husky_lidar.models); empty = robot.yaml's",
             ),
             DeclareLaunchArgument(
                 "use_sim_time",
