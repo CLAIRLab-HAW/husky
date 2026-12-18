@@ -33,7 +33,7 @@
 #   - optional: clearpath-custom-ur-state-manager.service: starts the state
 #     manager out of the husky workspace
 #     (prepare/recover/power_off) at boot
-#     (including the extra controller --inactive + ur_controller_mode_manager --
+#     (including the extra controllers --inactive, which ur_state_manager switches --
 #     part of the same launch, no separate arm-controllers unit)
 #   - optional: clearpath-custom-manipulators-watchdog.timer: restarts
 #     clearpath-manipulators.service when the arm is powered up LONG after the
@@ -1041,7 +1041,7 @@ else
 fi
 
 # --- arm controllers: no service of their own ------------------------------
-# The extra controllers and ur_controller_mode_manager come from husky_ur_state.launch.py (load_arm_controllers):
+# The extra controllers come from husky_ur_state.launch.py (load_arm_controllers), and ur_state_manager switches them:
 # same package, workspace, user and lifecycle as ur-state-manager, so no second unit.
 
 # --- manipulators watchdog: driver reconnect on late power-up --------------
@@ -1530,7 +1530,7 @@ echo "  ${SYSCTL_UR_PORTS} : UR driver ports 50001-50004 out of the ephemeral ra
 [ -f "$UR_DASH_UNIT_PATH" ] && \
 echo "  ${UR_DASH_UNIT}           : starts the ur_robot_driver dashboard_client"
 [ -f "$USM_UNIT_PATH" ] && \
-echo "  ${USM_UNIT}       : starts ur_state_manager (prepare/recover) + extra controllers + mode manager"
+echo "  ${USM_UNIT}       : starts ur_state_manager (prepare/recover, controller modes) + extra controllers"
 [ -f "$WD_TIMER_PATH" ] && \
 echo "  ${WD_TIMER}    : driver reconnect on a late arm power-up OR a stuck reconnect after a service restart (health signal = JSC stream, cadence 10s)"
 echo "  clearpath-manipulators.service.d/override.conf : SIGINT stop drop-in (clean driver shutdown, prevents the socket collision on reconnect)"

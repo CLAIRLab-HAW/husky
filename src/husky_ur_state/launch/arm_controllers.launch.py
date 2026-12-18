@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Loads the extra arm controllers into the manipulators controller_manager and starts the controller mode manager.
+"""Loads the extra arm controllers into the manipulators controller_manager.
 
 ``controller_loader`` loads the broadcasters ACTIVE and the command controllers --inactive from
-config/extra_controllers.yaml, skipping every one already loaded (its header says why); ur_controller_mode_manager
-switches between them at runtime.  Clearpath's base set from robot.yaml is NOT touched.
+config/extra_controllers.yaml, skipping every one already loaded (its header says why); ur_state_manager switches
+between them at runtime (husky_ur_state.launch.py).  Clearpath's base set from robot.yaml is NOT touched.
 """
 
 from launch import LaunchDescription
@@ -50,15 +50,7 @@ def _setup(context, *args, **kwargs):
         output="screen",
     )
 
-    mode_manager = Node(
-        package="husky_ur_state",
-        executable="controller_mode_manager",
-        name="ur_controller_mode_manager",
-        namespace=manipulators,
-        output="screen",
-    )
-
-    return [mode_manager, load_controllers]
+    return [load_controllers]
 
 
 def generate_launch_description():

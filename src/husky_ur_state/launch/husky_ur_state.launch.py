@@ -3,9 +3,9 @@
 
 Clearpath's headless setup brings no dashboard_client, so this launch starts one unless told otherwise.  The
 robot_state_helper does the mode and safety recovery and runs in the manipulators namespace, so its relative clients
-and the *_mode topics resolve; ur_state_manager is the adapter that keeps the Trigger API.  What each node needs is in
-the package README, section "Prerequisites".  The defaults fit the UR5 (CB3) on the a200 (headless_mode, manipulators
-namespace); every one is a launch argument, and ``robot_ip`` is required.
+and the *_mode topics resolve; ur_state_manager keeps the Trigger API and switches the controller modes.  What each
+node needs is in the package README, section "Prerequisites".  The defaults fit the UR5 (CB3) on the a200
+(headless_mode, manipulators namespace); every one is a launch argument, and ``robot_ip`` is required.
 """
 
 from launch import LaunchDescription
@@ -66,7 +66,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 "load_arm_controllers",
                 default_value="true",
-                description="arm_controllers.launch.py (extra controller + mode manager). Deliberately here and not in "
+                description="arm_controllers.launch.py (the extra controllers). Deliberately here and not in "
                 "its own systemd unit: same workspace, same user, same dependencies and identical lifecycle.",
             ),
             DeclareLaunchArgument(
@@ -85,7 +85,7 @@ def generate_launch_description():
                 default_value="2",
                 description="This many consistent 'must recover' observations before the watcher acts.",
             ),
-            # Extra controllers + mode manager, NOT via robot.yaml: Clearpath's spawn loop (clearpath_manipulators'
+            # Extra controllers, NOT via robot.yaml: Clearpath's spawn loop (clearpath_manipulators'
             # control.launch.py) spawns every control.yaml node whose NAME contains 'controller', always ACTIVE, so the
             # broadcasters would never load and the command controllers would collide with the trajectory controller.
             IncludeLaunchDescription(

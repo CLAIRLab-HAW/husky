@@ -31,7 +31,7 @@ python3 -m husky_manipulator_diagnostics.node --ros-args \
 
 `manipulator_ns`, `diagnostics_topic` and `robot_ip` (the UR control box) are required; the node refuses to start
 without them. `required_controllers` defaults to the broadcasters, which must be active; `command_controllers` to
-the `controller_mode_manager`'s exclusive group, of which at most one is active and none is a deliberate release.
+`ur_state_manager`'s exclusive group of controller modes, of which at most one is active and none is a deliberate release.
 
 On the robot `clearpath-custom-manipulator-diagnostics.service` starts it (husky/setup's installer, optional step),
 hung off `clearpath-manipulators` so it restarts with the arm driver. Operation and checks:

@@ -3,7 +3,7 @@
 #   - broadcasters -> ACTIVE (they do not collide).
 #   - command controllers (freedrive/forward/passthrough) -> --inactive (they claim the same command interfaces as
 #     arm_0_joint_trajectory_controller -> they would collide when active). Switchable at runtime via
-#     ur_controller_mode_manager.
+#     ur_state_manager's controller modes.
 #
 # The params are taken 1:1 from ur_robot_driver/config/ur_controllers.yaml, with tf_prefix 'arm_0_' (instead of
 # $(var tf_prefix)). The file is handed to the spawner via --param-file. IMPORTANT (Jazzy format): every controller as

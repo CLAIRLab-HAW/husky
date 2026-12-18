@@ -191,7 +191,7 @@ def arm_joints_level(joint_count, joint_state_age, timeout, arm_off=False):
 
 
 def command_controllers(arm_prefix):
-    """The controller_mode_manager's default exclusive group (husky_ur_state.switching), under ``arm_prefix``."""
+    """ur_state_manager's default exclusive group of controller modes (husky_ur_state.switching), under the prefix."""
     return (
         f"{arm_prefix}joint_trajectory_controller",
         "freedrive_mode_controller",
@@ -205,7 +205,7 @@ def arm_controllers_level(controllers, required, command=(), arm_off=False):
     """Evaluation of list_controllers ─▶ Verdict: controller health, not readiness for a trajectory.
 
     ``controllers``: ``{name: state}`` or ``None`` (service unreachable). ``required``: the broadcasters, which MUST be
-    active.  ``command``: the mutually exclusive command controllers the controller_mode_manager switches; each must be
+    active.  ``command``: the mutually exclusive command controllers ur_state_manager switches; each must be
     loaded, at most one active, and none active is a deliberate release, not a fault.
 
     Real controller problems stay WARN/ERROR even with the arm switched off (they concern the ROS side, not the power);

@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""Thin adapter onto the official 'robot_state_helper' (ur_robot_driver).
+"""The arm's state and its command controllers, in one node: a thin adapter onto 'robot_state_helper' (ur_robot_driver).
 
-It keeps the std_srvs/Trigger API (prepare / recover / power_off) and the node name 'ur_state_manager'
-for its callers and delegates to the helper's SetMode action, which powers on, releases the brakes, unlocks a protective
-stop, restarts safety and (re)starts ExternalControl itself.  An E-stop is only reported, never released by software.
-
-The adapter adds the CB3's wait of >=5 s after a protective stop, verification + retry after every SetMode against the
-CB3's brake-release p-stop (``_bringup``), priming the helper's mode topics (``_prime_state_helper``), a controller
-release and hold of the controllers around every mode cycle (``_hold``) and a dashboard fallback for the program status.
-All names are parameters; the services' SetMode goals are in the package README, section "Provided Services".
+It serves the std_srvs/Trigger API prepare / recover / power_off, delegating to the helper's SetMode action (power on,
+brakes, protective stop, safety, ExternalControl; an E-stop is only reported), and the controller modes under
+``ur_controller_mode_manager/`` (``controller_modes``).  One node, so one lock and one record of what is unresolved:
+no controller switch runs beside a SetMode, and nothing runs while either is unresolved (README, "Completion
+guarantees").  It adds the CB3's wait after a protective stop, verification + retry after SetMode (``_bringup``),
+priming the helper's topics (``_prime_state_helper``) and a dashboard fallback for the program status.
 """
 
 import threading
@@ -27,7 +25,9 @@ from ur_dashboard_msgs.action import SetMode
 from ur_dashboard_msgs.msg import RobotMode, SafetyMode
 from ur_dashboard_msgs.srv import GetRobotMode, GetSafetyMode, IsProgramRunning
 
+from .controller_modes import ControllerModes
 from .readiness import classify_ready, describe_state, is_ready, needs_recover
+from .switching import DEFAULT_MODE_CONTROLLERS, DEFAULT_MODE_NAMES
 from .transitions import Outcome, PendingGoal, Result, bringup
 
 # Human-readable names for log output (the constants come from the .msg files).
@@ -80,7 +80,7 @@ class StateManager(Node):
 
         # ---- parameters ---------------------------------------------------
         # Every default is relative: this node runs in the manipulators namespace beside the helper, the dashboard
-        # client, the io_and_status_controller and the mode manager (husky_ur_state.launch.py).
+        # client, the io_and_status_controller and the controller_manager (husky_ur_state.launch.py).
         self.set_mode_action = self.declare_parameter("set_mode_action", "ur_robot_state_helper/set_mode").value
         # Only needed for the CB3 wait before the (internally immediate) unlock; additionally for the idempotent
         # prepare pre-check (get_robot_mode).
@@ -88,10 +88,15 @@ class StateManager(Node):
         # io_and_status_controller: supplies robot_program_running (is ExternalControl active?) for the idempotent
         # prepare pre-check.
         io_status_ns = self.declare_parameter("io_status_ns", "io_and_status_controller").value.rstrip("/")
-        # controller_mode_manager: a successful prepare/recover activates the trajectory mode too.  A power_off makes
+        # The controller modes: a successful prepare/recover activates the trajectory mode too.  A power_off makes
         # ros2_control deactivate the controller, and nothing reactivates it: every MoveIt execution would fail
         # without the error pointing at the inactive controller.
-        mode_manager_ns = self.declare_parameter("mode_manager_ns", "ur_controller_mode_manager").value.rstrip("/")
+        controller_manager = self.declare_parameter("controller_manager", "controller_manager").value.rstrip("/")
+        # Parallel arrays: mode name ─▶ controller name (ROS 2 parameters have no dict type).
+        mode_names = list(self.declare_parameter("mode_names", list(DEFAULT_MODE_NAMES)).value)
+        mode_controllers = list(self.declare_parameter("mode_controllers", list(DEFAULT_MODE_CONTROLLERS)).value)
+        # Where the mode services live, relative to the namespace: the path every client already calls.
+        modes_ns = self.declare_parameter("modes_ns", "ur_controller_mode_manager").value.rstrip("/")
         self.trajectory_mode = self.declare_parameter("trajectory_mode", "trajectory").value
         self.ensure_trajectory_mode = bool(self.declare_parameter("ensure_trajectory_mode", True).value)
 
@@ -123,12 +128,9 @@ class StateManager(Node):
         self.cli_program_running = self.create_client(
             IsProgramRunning, f"{dashboard_ns}/program_running", callback_group=self.cbg
         )
-        self.cli_trajectory_mode = self.create_client(
-            Trigger, f"{mode_manager_ns}/mode/{self.trajectory_mode}", callback_group=self.cbg
+        self.modes = ControllerModes(
+            self, controller_manager, mode_names, mode_controllers, self.service_timeout, self.cbg
         )
-        self.cli_hold = self.create_client(Trigger, f"{mode_manager_ns}/hold", callback_group=self.cbg)
-        self.cli_unhold = self.create_client(Trigger, f"{mode_manager_ns}/unhold", callback_group=self.cbg)
-        self.cli_released = self.create_client(Trigger, f"{mode_manager_ns}/released", callback_group=self.cbg)
 
         # Priming publishers (``_prime_state_helper``).  Deliberately VOLATILE: nothing may latch that later lands as a
         # stale sample with a late joiner - the GPIOController remains the owner of the topics.
@@ -147,7 +149,6 @@ class StateManager(Node):
             },
             canceled_status=GoalStatus.STATUS_CANCELED,
         )
-        self._controller_request = None
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(
             Bool, f"{io_status_ns}/robot_program_running", self._on_program_running, latched, callback_group=self.cbg
@@ -158,6 +159,15 @@ class StateManager(Node):
         self.create_service(Trigger, "~/prepare", self._srv_prepare, callback_group=self.cbg)
         self.create_service(Trigger, "~/recover", self._srv_recover, callback_group=self.cbg)
         self.create_service(Trigger, "~/power_off", self._srv_power_off, callback_group=self.cbg)
+        for name in mode_names:
+            self.create_service(
+                Trigger,
+                f"{modes_ns}/mode/{name}",
+                lambda _q, resp, n=name: self._srv_mode(n, resp),
+                callback_group=self.cbg,
+            )
+        self.create_service(Trigger, f"{modes_ns}/release", self._srv_release, callback_group=self.cbg)
+        self.create_service(Trigger, f"{modes_ns}/active", self._srv_active, callback_group=self.cbg)
 
         # ---- auto-recovery watcher (arm powered up late) -------------------
         # A UR powered after the boot leaves ExternalControl "Paused"; the watcher calls recover, whose stop_program
@@ -316,20 +326,19 @@ class StateManager(Node):
             self.action_timeout,
         )
 
-    def _controller_call(self, client):
-        if not client.wait_for_service(timeout_sec=self.service_timeout):
-            return Result(Outcome.FAILED, f"{client.srv_name} unavailable")
-        self._controller_request = client.call_async(Trigger.Request())
-        if not self._spin_future(self._controller_request, self.service_timeout):
-            return Result(Outcome.UNKNOWN, f"{client.srv_name} unresolved")
-        response = self._controller_request.result()
-        self._controller_request = None
-        return Result(Outcome.SUCCESS if response.success else Outcome.FAILED, response.message)
-
     def _ensure_trajectory_mode(self):
         if not self.ensure_trajectory_mode:
             return True, "arm ready, trajectory check disabled"
-        return self._controller_call(self.cli_trajectory_mode).trigger()
+        return self.modes.set_mode(self.trajectory_mode)
+
+    def _release(self):
+        """Release the command controllers before a SetMode: UNKNOWN when the switch is left unresolved."""
+        if not self.release_before_power_cycle:
+            return Result(Outcome.SUCCESS, "release disabled")
+        ok, detail = self.modes.release()
+        if ok:
+            return Result(Outcome.SUCCESS, detail)
+        return Result(Outcome.FAILED if self.modes.unresolved() is None else Outcome.UNKNOWN, detail)
 
     def _verify_ready(self, timeout):
         """Poll until settled or the verification budget expires."""
@@ -345,57 +354,20 @@ class StateManager(Node):
 
     def _transition(self, stop_program):
         self._wait_if_protective_stop()
+        released = self._release()
+        if released.outcome is not Outcome.SUCCESS:
+            outcome = Outcome.UNKNOWN if released.outcome is Outcome.UNKNOWN else Outcome.STOPPED
+            return Result(outcome, f"controller release failed: {released.detail}")
         return self._set_mode(RobotMode.RUNNING, stop_program=stop_program, play_program=True)
 
-    def _hold(self):
-        """Hold the mode manager's controllers, released, against every other caller; ``None`` when held or not set up.
-
-        The mode manager releases and holds in one locked step, so no controller change can start before the hold.
-        """
-        if not self.release_before_power_cycle:
-            return None
-        held = self._controller_call(self.cli_hold)
-        return None if held.outcome is Outcome.SUCCESS else (False, f"controllers not held: {held.detail}")
-
-    def _released(self):
-        """``None`` when no command controller is active under the hold; a bring-up needs the release confirmed."""
-        if not self.release_before_power_cycle:
-            return None
-        released = self._controller_call(self.cli_released)
-        return None if released.outcome is Outcome.SUCCESS else (False, f"controller release failed: {released.detail}")
-
-    def _unhold(self):
-        """Lift the hold; ``None`` when lifted or not set up."""
-        if not self.release_before_power_cycle:
-            return None
-        lifted = self._controller_call(self.cli_unhold)
-        return None if lifted.outcome is Outcome.SUCCESS else (False, f"controllers not released: {lifted.detail}")
-
-    def _activate(self):
-        """The trajectory controller once the arm is ready: the hold comes off just before this switch."""
-        return self._unhold() or self._ensure_trajectory_mode()
-
     def _bringup(self, stop_program_first):
-        """Release, SetMode and verification under the hold, so no other caller changes a controller meanwhile.
-
-        A success has lifted the hold in ``_activate``.  A failure lifts it here, unless a SetMode or controller call
-        is unresolved: such an outcome blocks every transition, and the hold stays with it.
-        """
-        refused = self._hold()
-        if refused:
-            return refused
-        ok, detail = self._released() or bringup(
+        return bringup(
             self.bringup_attempts,
             stop_program_first,
             self._transition,
             lambda: self._verify_ready(self.verify_ready_timeout),
-            self._activate,
+            self._ensure_trajectory_mode,
         )
-        if not ok and self._goal.acceptance is None and self._controller_request is None:
-            lifted = self._unhold()
-            if lifted:
-                self.get_logger().warn(lifted[1])
-        return ok, detail
 
     def prepare(self):
         """Confirm the requested controller even when the arm was already running."""
@@ -403,7 +375,7 @@ class StateManager(Node):
         if ready is None:
             return False, "arm state unknown"
         if ready:
-            return self._activate()
+            return self._ensure_trajectory_mode()
         return self._bringup(stop_program_first=False)
 
     def recover(self):
@@ -416,19 +388,16 @@ class StateManager(Node):
         return self._bringup(stop_program_first=True)
 
     def power_off(self):
-        """Power the arm down safely: the controllers released and held, then SetMode.
+        """Power the arm down safely: release the command controllers, then SetMode.
 
-        A definitive release failure still powers off; an unresolved one does not.  The hold stays after it (an arm
-        switched off takes no controller); the next prepare or recover lifts it.  On a program stop the driver reports
-        its command interfaces as unavailable anyway; the release makes that orderly.
+        A definitive release failure (nothing left pending) still powers off; an unresolved one does not.  On a program
+        stop the driver reports its command interfaces as unavailable anyway; the release makes that an orderly step.
         """
-        if self.release_before_power_cycle and not self.cli_hold.wait_for_service(timeout_sec=self.service_timeout):
-            # No mode manager to ask: as definitive as a failed release, and powering off is the safe direction.
-            self.get_logger().warn("mode manager unavailable: powering off without a controller release")
-        else:
-            refused = self._hold()
-            if refused:
-                return refused
+        released = self._release()
+        if released.outcome is Outcome.UNKNOWN:
+            return released.trigger()
+        if released.outcome is Outcome.FAILED:
+            self.get_logger().warn(f"release failed before power off: {released.detail}")
         return self._set_mode(RobotMode.POWER_OFF, stop_program=True, play_program=False).trigger()
 
     # ======================================================================
@@ -472,21 +441,23 @@ class StateManager(Node):
     # service callbacks
     # ======================================================================
     def _run_locked(self, fn, response):
+        """Every arm transition and every controller switch runs here: one at a time, and none after an unresolved one.
+
+        An unresolved SetMode or controller switch refuses the call until a later call sees it complete.
+        """
         if not self._lock.acquire(blocking=False):
             response.success = False
-            response.message = "a prepare/recover process is already underway"
+            response.message = "an arm transition or controller switch is already underway"
             return response
         try:
             previous = self._goal.poll(self._spin_future, 0, 0)
             if previous.outcome is Outcome.UNKNOWN:
                 response.success, response.message = previous.trigger()
                 return response
-            if self._controller_request is not None:
-                if not self._controller_request.done():
-                    response.success, response.message = False, "previous controller request unresolved"
-                    return response
-                self._controller_request.result()
-                self._controller_request = None
+            unresolved = self.modes.unresolved()
+            if unresolved:
+                response.success, response.message = False, unresolved
+                return response
             ok, msg = fn()
             response.success = ok
             response.message = msg
@@ -506,6 +477,17 @@ class StateManager(Node):
 
     def _srv_power_off(self, _request, response):
         return self._run_locked(self.power_off, response)
+
+    def _srv_mode(self, mode, response):
+        return self._run_locked(lambda: self.modes.set_mode(mode), response)
+
+    def _srv_release(self, _request, response):
+        return self._run_locked(self.modes.release, response)
+
+    def _srv_active(self, _request, response):
+        """Read-only: not under the lock, so it answers during a transition too."""
+        response.success, response.message = self.modes.active()
+        return response
 
 
 def main() -> None:

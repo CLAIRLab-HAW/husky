@@ -1,4 +1,4 @@
-"""The controller switch plan of ``ur_controller_mode_manager``, without a controller_manager.
+"""The controller switch plan of ``ur_state_manager``'s controller modes, without a controller_manager.
 
 The command controllers claim the same command interfaces and therefore exclude one another: what the node has to get
 right is which of them to deactivate before it activates the next.  Getting that wrong is not a cosmetic error -- a

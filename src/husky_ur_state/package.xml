@@ -19,7 +19,7 @@
   <!-- supplies dashboard_client + robot_state_helper (the launch file starts both) -->
   <exec_depend>ur_robot_driver</exec_depend>
 
-  <!-- controller_mode_manager: switch_controller/list_controllers + spawner -->
+  <!-- controller modes and controller_loader: switch_controller/list_controllers + spawner -->
   <exec_depend>controller_manager</exec_depend>
   <exec_depend>controller_manager_msgs</exec_depend>
   <exec_depend>husky_launch</exec_depend>

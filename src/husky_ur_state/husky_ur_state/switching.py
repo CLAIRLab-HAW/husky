@@ -1,7 +1,7 @@
 """Which command controller goes off so the next one can come on.
 
 The command controllers of the arm claim the same command interfaces and therefore exclude one another: only one of
-them may be active at a time.  ``ur_controller_mode_manager`` keeps them all loaded and switches between them, and
+them may be active at a time.  ``ur_state_manager`` keeps them all loaded and switches between them, and
 what it has to get right is the pair of sets it hands to ``switch_controller`` -- STRICT-ly, so a plan that activates
 a second claimant is rejected as a whole and the arm keeps the hold target of the active controller.
 

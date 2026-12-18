@@ -34,8 +34,8 @@ It covers two tasks:
 - **CB3-aware**: a protective stop is only cleared after the 5 s the CB3
   insists on, so `recover` does not fail on a robot that is merely not ready
   yet.
-- **Controller modes** (`trajectory` / `freedrive` / …) through
-  `controller_mode_manager`, including the extra controllers loaded inactive.
+- **Controller modes** (`trajectory` / `freedrive` / …) in the same node, including the extra controllers loaded
+  inactive.
 - **One operation at a time** — parallel calls are rejected rather than queued.
 - **Powering stays an operator decision**: `POWER_OFF`, `BOOTING` and
   `BACKDRIVE` are left untouched.
@@ -60,14 +60,17 @@ Full service name = node name prefixed, e.g. `/a200_0553/manipulators/ur_state_m
 ### Completion guarantees
 
 By default, prepare and recovery require a confirmed trajectory controller. A failed controller
-check returns a failed Trigger without repeating the power cycle. A configured release must
-succeed before bring-up (`~/released` confirms it). Every transition first takes the mode manager's `~/hold`, which
-releases the command controllers and refuses every later controller change of any other caller, mode switch and
-release alike, in one locked step: nothing can run beside `SetMode`. Prepare and recover keep it through the
-verification and lift it with `~/unhold` only to activate the trajectory controller; power-off keeps it until the
-next prepare or recover. Power-off still proceeds on a definitive release failure (an unreachable mode manager is
-one), not on one left unresolved. A
-transition left unresolved keeps the hold; restarting the mode manager drops it.
+check returns a failed Trigger without repeating the power cycle. `ur_state_manager` holds the arm transitions and the
+controller modes in one node, under one lock and with one record of what is left unresolved; three invariants follow:
+
+1. **One at a time.** Every arm transition and every controller switch runs alone: a mode switch or release asked for
+   during a prepare, recover or power-off is refused, as is a second transition.
+2. **Nothing after an unresolved one.** A `SetMode` or controller switch that timed out refuses every later call, of
+   either kind, until a later call sees it complete.
+3. **A release before every SetMode.** A bring-up needs it confirmed. A power-off goes ahead after a definitive release
+   failure (`switch_controller` refused, or never reached, with nothing left pending), never after an unresolved one.
+
+Outside the model are clients that call the `controller_manager` directly (a spawner, rqt).
 Program observations expire after one second of local receipt time. Older samples need
 a dashboard refresh, which assumes the headless ExternalControl deployment.
 
@@ -96,36 +99,34 @@ the OnRobot URCap, and no ROS service can power its tool connector (see
 > `dashboard_client/get_safety_mode` first and, on `PROTECTIVE_STOP`, wait briefly
 > (`protective_stop_wait`, default 6 s) **before** sending the goal.
 
-### Switching controllers per use case (`controller_mode_manager`)
+### Switching controllers per use case (`controller_modes`)
 
-Second node + launch for **switching the arm controllers at runtime**. Idea: ONE
+`ur_state_manager` also **switches the arm controllers at runtime**. Idea: ONE
 `controller_manager` hosts all controllers; the mutually exclusive **command controllers**
 are usually **inactive** and get activated via `switch_controller`. The base set (spawned by
 Clearpath: `joint_state_broadcaster`, `arm_0_joint_trajectory_controller`,
 `io_and_status_controller`) stays untouched.
 
 `arm_controllers.launch.py` loads the extra controllers `--inactive` (from
-`config/extra_controllers.yaml`) and starts the mode manager:
+`config/extra_controllers.yaml`); `husky_ur_state.launch.py` includes it:
 
 ```bash
 ros2 launch husky_ur_state arm_controllers.launch.py namespace:=a200_0553
 ```
 
 Modes (default; `mode_names`/`mode_controllers` parameters overridable) — one
-`std_srvs/Trigger` service each:
+`std_srvs/Trigger` service each, under `ur_controller_mode_manager/` (the `modes_ns` parameter) in the manipulators
+namespace, the path every client calls:
 
 | Service | activates | Purpose |
 |---|---|---|
-| `~/mode/trajectory` | `arm_0_joint_trajectory_controller` | MoveIt/trajectories (default) |
-| `~/mode/freedrive` | `freedrive_mode_controller` | hand-guiding / trajectory recording |
-| `~/mode/forward_position` | `forward_position_controller` | direct position streams |
-| `~/mode/forward_velocity` | `forward_velocity_controller` | direct velocity streams |
-| `~/mode/passthrough` | `passthrough_trajectory_controller` | trajectory streaming |
-| `~/release` | – | deactivate all command controllers (arm free) |
-| `~/active` | – | report the active command controller |
-| `~/hold` | – | release all command controllers and refuse every other change until `~/unhold` (`ur_state_manager`'s transitions) |
-| `~/unhold` | – | allow controller changes again |
-| `~/released` | – | `success` when no command controller is active |
+| `mode/trajectory` | `arm_0_joint_trajectory_controller` | MoveIt/trajectories (default) |
+| `mode/freedrive` | `freedrive_mode_controller` | hand-guiding / trajectory recording |
+| `mode/forward_position` | `forward_position_controller` | direct position streams |
+| `mode/forward_velocity` | `forward_velocity_controller` | direct velocity streams |
+| `mode/passthrough` | `passthrough_trajectory_controller` | trajectory streaming |
+| `release` | – | deactivate all command controllers (arm free) |
+| `active` | – | report the active command controller (answers during a transition too) |
 
 A switch activates the target controller and **deactivates** the other command controllers
 that are currently active (via `switch_controller`, `STRICT`).
@@ -196,6 +197,9 @@ The complete safety handling now lives in `robot_state_helper` (called from
 | `dashboard_ns` | `dashboard_client` | For `get_safety_mode` + `get_robot_mode` (CB3 wait time / idempotent `prepare` pre-check). |
 | `io_status_ns` | `io_and_status_controller` | For `robot_program_running` (ExternalControl active? → idempotent `prepare` pre-check). |
 | `service_timeout` | `10.0` | Timeout when waiting for action server/service (s). |
+| `controller_manager` | `controller_manager` | The arm's controller_manager, relative. |
+| `mode_names` / `mode_controllers` | `trajectory`, `freedrive`, … | The modes and their controllers, as parallel arrays. |
+| `modes_ns` | `ur_controller_mode_manager` | Where the mode services live, relative. |
 | `action_timeout` | `120.0` | Max. wait time for the `SetMode` result (mode transition). |
 | `protective_stop_wait` | `6.0` | Wait time before the `SetMode` goal on `PROTECTIVE_STOP` (CB3 ≥ 5 s). |
 | `auto_recover` | `false` | Watcher that automatically runs `recover` after late power-on (see above). `false` → off. |
