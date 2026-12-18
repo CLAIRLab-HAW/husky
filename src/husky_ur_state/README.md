@@ -212,7 +212,7 @@ Every name is relative: the node runs in the manipulators namespace.
 | `controller_mode_names` / `controller_mode_controllers` | `trajectory`, `freedrive`, … | The controller modes and their controllers, as parallel arrays, each name and controller once. |
 | `controller_modes_ns` | `ur_controller_mode_manager` | Where the controller mode services live. |
 | `trajectory_controller_mode` | `trajectory` | The controller mode prepare and recover confirm at the end. |
-| `ensure_trajectory_controller_mode` | `true` | `false` → prepare and recover do not activate `trajectory_controller_mode` at the end. A bring-up still releases first (`release_before_power_cycle`), so no command controller is active after it. |
+| `ensure_trajectory_controller_mode` | `true` | `false` → prepare and recover do not activate `trajectory_controller_mode` at the end. With `release_before_power_cycle` a bring-up still releases first, so no command controller is active after it; without, the one active before stays. |
 | `release_before_power_cycle` | `true` | Release the command controllers before every `SetMode`; `false` → no release. |
 | `service_timeout` | `10.0` | Wait for a service or an action server, and for a service answer (s). |
 | `action_timeout` | `120.0` | Wait for the `SetMode` result (s). |

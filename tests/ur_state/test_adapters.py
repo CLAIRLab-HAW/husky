@@ -322,4 +322,35 @@ def test_auto_recover_decides_and_acts_under_the_lock(arm):
     arm._already_ready = Mock(return_value=False)
     arm._auto_recover_tick()
     assert not raced[0].success, "the power_off waits for the watcher's decision, not the other way round"
-    assert robot_mode.POWER_OFF not in targets
+    assert targets == [robot_mode.RUNNING], "and the recover the watcher decided on runs"
+
+
+def test_auto_recover_acts_on_the_settle_th_consistent_observation(arm):
+    robot_mode = sys.modules["husky_ur_state.arm_state"].RobotMode
+    arm.arm_state.program_running.return_value = False
+    arm.arm_state.robot_mode.return_value = robot_mode.IDLE
+    arm._already_ready = Mock(return_value=False)
+    arm.auto_recover_settle, arm._needs_recover_count = 2, 0
+    arm._auto_recover_tick()
+    arm._set_robot_mode.assert_not_called()
+    arm._auto_recover_tick()
+    arm._set_robot_mode.assert_called_once()
+    assert arm._needs_recover_count == 0, "and the debounce starts over"
+
+
+def test_auto_recover_starts_its_count_over_when_the_arm_needs_nothing(arm):
+    robot_mode = sys.modules["husky_ur_state.arm_state"].RobotMode
+    arm.arm_state.program_running.side_effect = [False, True, False]
+    arm.arm_state.robot_mode.return_value = robot_mode.IDLE
+    arm.auto_recover_settle, arm._needs_recover_count = 2, 0
+    for _ in range(3):
+        arm._auto_recover_tick()
+    arm._set_robot_mode.assert_not_called()
+    assert arm._needs_recover_count == 1
+
+
+def test_the_watcher_timer_cannot_overtake_itself():
+    """Ticks in the reentrant group could overlap, and an overlapping tick resets the debounce."""
+    source = (PACKAGE / "state_manager.py").read_text(encoding="utf-8")
+    timer = source[source.index("self.create_timer(") :]
+    assert "callback_group=MutuallyExclusiveCallbackGroup()" in timer[: timer.index("\n        )")]

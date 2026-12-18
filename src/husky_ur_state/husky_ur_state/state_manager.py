@@ -15,7 +15,7 @@ import time
 import rclpy
 from action_msgs.msg import GoalStatus
 from rclpy.action import ActionClient
-from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from std_srvs.srv import Trigger
@@ -127,7 +127,11 @@ class StateManager(Node):
         self.auto_recover_settle = int(self.declare_parameter("auto_recover_settle", 2).value)
         self._needs_recover_count = 0
         if self.auto_recover:
-            self.create_timer(self.auto_recover_period, self._auto_recover_tick, callback_group=self.cbg)
+            # A group of its own, mutually exclusive: a tick slower than the period would otherwise find the lock held
+            # by the tick before it and reset the debounce every time.
+            self.create_timer(
+                self.auto_recover_period, self._auto_recover_tick, callback_group=MutuallyExclusiveCallbackGroup()
+            )
 
         self.get_logger().info(
             f"ur_state_manager up. set_mode_action={self.set_mode_action} "
