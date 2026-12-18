@@ -422,7 +422,14 @@ class StateManager(Node):
         switched off takes no controller); the next prepare or recover lifts it.  On a program stop the driver reports
         its command interfaces as unavailable anyway; the release makes that orderly.
         """
-        return self._hold() or self._set_mode(RobotMode.POWER_OFF, stop_program=True, play_program=False).trigger()
+        if self.release_before_power_cycle and not self.cli_hold.wait_for_service(timeout_sec=self.service_timeout):
+            # No mode manager to ask: as definitive as a failed release, and powering off is the safe direction.
+            self.get_logger().warn("mode manager unavailable: powering off without a controller release")
+        else:
+            refused = self._hold()
+            if refused:
+                return refused
+        return self._set_mode(RobotMode.POWER_OFF, stop_program=True, play_program=False).trigger()
 
     # ======================================================================
     # auto recovery: brings the arm up after a late power-up with no manual step

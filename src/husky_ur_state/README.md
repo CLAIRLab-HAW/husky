@@ -65,7 +65,8 @@ succeed before bring-up (`~/released` confirms it). Every transition first takes
 releases the command controllers and refuses every later controller change of any other caller, mode switch and
 release alike, in one locked step: nothing can run beside `SetMode`. Prepare and recover keep it through the
 verification and lift it with `~/unhold` only to activate the trajectory controller; power-off keeps it until the
-next prepare or recover. Power-off still proceeds on a definitive release failure, not on one left unresolved. A
+next prepare or recover. Power-off still proceeds on a definitive release failure (an unreachable mode manager is
+one), not on one left unresolved. A
 transition left unresolved keeps the hold; restarting the mode manager drops it.
 Program observations expire after one second of local receipt time. Older samples need
 a dashboard refresh, which assumes the headless ExternalControl deployment.

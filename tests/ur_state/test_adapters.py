@@ -322,3 +322,11 @@ def test_an_unresolved_set_mode_keeps_the_hold(bringing_up):
     arm._set_mode.side_effect = unresolved
     assert not arm.recover()[0]
     assert not modes._srv_set_mode("trajectory", SimpleNamespace()).success
+
+
+def test_power_off_goes_ahead_without_a_mode_manager(managers):
+    arm, _, _ = managers
+    arm.cli_hold = Mock(srv_name="hold")
+    arm.cli_hold.wait_for_service.return_value = False
+    assert arm.power_off()[0]
+    arm._set_mode.assert_called_once()
