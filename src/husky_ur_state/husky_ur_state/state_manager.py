@@ -127,6 +127,9 @@ class StateManager(Node):
             Trigger, f"{mode_manager_ns}/mode/{self.trajectory_mode}", callback_group=self.cbg
         )
         self.cli_release = self.create_client(Trigger, f"{mode_manager_ns}/release", callback_group=self.cbg)
+        self.cli_switch_settled = self.create_client(
+            Trigger, f"{mode_manager_ns}/switch_settled", callback_group=self.cbg
+        )
 
         # Priming publishers (``_prime_state_helper``).  Deliberately VOLATILE: nothing may latch that later lands as a
         # stale sample with a late joiner - the GPIOController remains the owner of the topics.
@@ -387,6 +390,11 @@ class StateManager(Node):
         the release turns that into an orderly step instead of a forced
         deactivation (and holds no stale hold target for the next start)."""
         released = self._release_command_controllers()
+        # A negative Trigger reply also covers a switch still running in the mode manager: unknown, not failed.
+        if released.outcome is Outcome.FAILED:
+            settled = self._controller_call(self.cli_switch_settled)
+            if settled.outcome is not Outcome.SUCCESS:
+                released = Result(Outcome.UNKNOWN, f"controller release unresolved: {released.detail}")
         if released.outcome is Outcome.UNKNOWN:
             return released.trigger()
         if released.outcome is Outcome.FAILED:

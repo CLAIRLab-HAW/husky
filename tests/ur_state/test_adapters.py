@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
 
 import pytest
-from husky_ur_state.transitions import PendingGoal
+from husky_ur_state.transitions import Outcome, PendingGoal, Result
 
 PACKAGE = Path(__file__).resolve().parents[2] / "src" / "husky_ur_state" / "husky_ur_state"
 
@@ -130,3 +130,96 @@ def test_switch_requires_confirmed_exclusive_state(adapters):
 def test_unknown_at_verification_deadline_prevents_retry(arm):
     arm._read_state = lambda: ("RUNNING", "NORMAL", None)
     assert not arm._verify_ready(0).retryable
+
+
+class LocalTrigger:
+    """A Trigger client that calls the service callback in-process and hands back its completed future."""
+
+    def __init__(self, callback):
+        self.callback = callback
+        self.srv_name = callback.__name__
+
+    def wait_for_service(self, timeout_sec):
+        return True
+
+    def call_async(self, request):
+        future = Future()
+        future.set_result(self.callback(request, SimpleNamespace()))
+        return future
+
+
+@pytest.fixture
+def managers(adapters, arm):
+    """``arm`` (StateManager) wired to a real ControllerModeManager; one command controller ``a`` is active."""
+    _, module = adapters
+    modes = object.__new__(module.ControllerModeManager)
+    modes._lock = threading.Lock()
+    modes._pending_switch = None
+    modes.service_timeout = 0
+    modes.get_logger = Mock()
+    modes.cli_switch = Mock()
+    modes._snapshot = Mock(return_value=module.ControllerSnapshot(("a",), frozenset({"a"})))
+    arm.release_before_power_cycle = True
+    arm.cli_release = LocalTrigger(modes._srv_release)
+    arm.cli_switch_settled = LocalTrigger(modes._srv_switch_settled)
+    arm._set_mode = Mock(return_value=Result(Outcome.SUCCESS, "powered off"))
+    return arm, modes, module
+
+
+def _switch_replies(modes, module, future, *, released):
+    modes.cli_switch.call_async.return_value = future
+    after = () if released else ("a",)
+    modes._snapshot.side_effect = [
+        module.ControllerSnapshot(("a",), frozenset({"a"})),
+        module.ControllerSnapshot(after, frozenset({"a"})),
+    ]
+
+
+def test_power_off_waits_for_a_switch_that_has_not_answered(managers):
+    arm, modes, module = managers
+    pending = Future()
+    _switch_replies(modes, module, pending, released=True)
+    assert not arm.power_off()[0], "the switch timed out: its outcome is unknown"
+    modes._snapshot.side_effect = None
+    assert not arm.power_off()[0], "the same switch, still unresolved"
+    arm._set_mode.assert_not_called()
+
+    pending.set_result(SimpleNamespace(ok=True))  # the late reply
+    modes._snapshot.return_value = module.ControllerSnapshot((), frozenset({"a"}))
+    assert arm.power_off()[0]
+    arm._set_mode.assert_called_once()
+
+
+def test_power_off_proceeds_after_a_definitive_release_failure(managers):
+    arm, modes, module = managers
+    refused = Future()
+    refused.set_result(SimpleNamespace(ok=False))
+    _switch_replies(modes, module, refused, released=False)
+    assert arm.power_off()[0]
+    arm._set_mode.assert_called_once()
+
+
+def test_power_off_after_a_confirmed_release(managers):
+    arm, modes, module = managers
+    done = Future()
+    done.set_result(SimpleNamespace(ok=True))
+    _switch_replies(modes, module, done, released=True)
+    assert arm.power_off()[0]
+    arm._set_mode.assert_called_once()
+
+
+def test_power_off_waits_while_the_mode_manager_is_switching(managers):
+    arm, modes, _ = managers
+    with modes._lock:  # another caller's switch holds the lock
+        assert not arm.power_off()[0]
+    arm._set_mode.assert_not_called()
+
+
+def test_a_switch_that_failed_late_does_not_block_the_next_one(managers):
+    _, modes, module = managers
+    failed = Future()
+    failed.set_exception(RuntimeError("service died"))
+    modes._pending_switch = failed
+    assert not modes._srv_release(None, SimpleNamespace()).success
+    modes._snapshot.return_value = module.ControllerSnapshot((), frozenset({"a"}))
+    assert modes._srv_release(None, SimpleNamespace()).success

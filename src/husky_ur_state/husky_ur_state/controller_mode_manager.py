@@ -63,6 +63,7 @@ class ControllerModeManager(Node):
             )
         self.create_service(Trigger, "~/release", self._srv_release, callback_group=self.cbg)
         self.create_service(Trigger, "~/active", self._srv_active, callback_group=self.cbg)
+        self.create_service(Trigger, "~/switch_settled", self._srv_switch_settled, callback_group=self.cbg)
 
         self.get_logger().info(f"ur_controller_mode_manager ready. cm={cm} modes={', '.join(self.mode_names)}")
 
@@ -150,8 +151,8 @@ class ControllerModeManager(Node):
                 if not self._pending_switch.done():
                     response.success, response.message = False, "previous controller switch unresolved"
                     return response
-                self._pending_switch.result()
-                self._pending_switch = None
+                pending, self._pending_switch = self._pending_switch, None
+                pending.result()
             ok, msg = fn()
             response.success, response.message = ok, msg
         except Exception as exc:
@@ -166,6 +167,13 @@ class ControllerModeManager(Node):
 
     def _srv_release(self, _request, response):
         return self._run_locked(self.release, response)
+
+    def _srv_switch_settled(self, _request, response):
+        """``success`` is the typed answer: no switch is running or unresolved, so a failed release was definitive."""
+        pending = self._pending_switch
+        response.success = not self._lock.locked() and (pending is None or pending.done())
+        response.message = "no controller switch pending" if response.success else "controller switch pending"
+        return response
 
     def _srv_active(self, _request, response):
         snapshot = self._snapshot()
