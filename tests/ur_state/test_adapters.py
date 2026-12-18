@@ -129,17 +129,17 @@ def _others(arm):
 def test_idempotent_prepare_requires_trajectory(arm, world):
     arm.arm_state.read.return_value = ("RUNNING", "NORMAL", True)
     world.active = set()
-    assert arm.prepare()[0] and world.active == {"traj"}
+    assert arm.prepare().outcome is Outcome.SUCCESS and world.active == {"traj"}
     world.reachable = False
-    assert arm.prepare() == (False, "list_controllers failed (controller_manager reachable?)")
+    assert arm.prepare() == Result(Outcome.FAILED, "list_controllers failed (controller_manager reachable?)")
     arm.ensure_trajectory_controller_mode = False
-    assert arm.prepare()[0]
+    assert arm.prepare().outcome is Outcome.SUCCESS
 
 
 def test_unknown_prepare_does_not_change_mode(arm):
     arm.arm_state.read.return_value = ("RUNNING", "NORMAL", None)
     arm._bringup = Mock()
-    assert not arm.prepare()[0]
+    assert arm.prepare().outcome is Outcome.FAILED
     arm._bringup.assert_not_called()
 
 

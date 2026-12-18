@@ -15,7 +15,7 @@ class Outcome(Enum):
     UNKNOWN = auto()
     #: Ended without an answer (the call raised): the remote outcome can no longer be learned here.
     LOST = auto()
-    #: Not attempted, as a step before it did not succeed.
+    #: Stopped short of its goal, and not to be retried: a step before it did not succeed, or the goal was canceled.
     STOPPED = auto()
 
 
@@ -29,7 +29,11 @@ class Result:
 
 
 class PendingGoal:
-    """Retain both stages of an action across local timeouts, including late acceptance."""
+    """Retain both stages of an action across local timeouts, including late acceptance.
+
+    A stage whose future ended in an exception is LOST and stays pending: no later answer can come, so it blocks every
+    further goal until an operator has checked the arm and restarted the node.
+    """
 
     def __init__(self, terminal_statuses, *, canceled_status=None):
         self.canceled_status = canceled_status
@@ -44,6 +48,10 @@ class PendingGoal:
         if self.completion is None:
             if not wait(self.acceptance, accept_timeout):
                 return Result(Outcome.UNKNOWN, "SetMode acceptance unresolved")
+            if self.acceptance.exception() is not None:
+                return Result(
+                    Outcome.LOST, f"SetMode acceptance ended without an answer ({self.acceptance.exception()})"
+                )
             self.handle = self.acceptance.result()
             if not self.handle.accepted:
                 self.acceptance = self.handle = None
@@ -51,6 +59,8 @@ class PendingGoal:
             self.completion = self.handle.get_result_async()
         if not wait(self.completion, result_timeout):
             return Result(Outcome.UNKNOWN, "SetMode result unresolved")
+        if self.completion.exception() is not None:
+            return Result(Outcome.LOST, f"SetMode result ended without an answer ({self.completion.exception()})")
         response = self.completion.result()
         if response.status not in self.terminal_statuses:
             return Result(Outcome.UNKNOWN, f"SetMode status unresolved ({response.status})")
@@ -67,12 +77,12 @@ class PendingGoal:
         return self.poll(wait, accept_timeout, result_timeout)
 
 
-def bringup(attempts, stop_first, transition, verify, activate) -> tuple[bool, str]:
+def bringup(attempts, stop_first, transition, verify, activate) -> Result:
     """Retry completed failures only. A controller failure never restarts the arm."""
     for attempt in range(1, max(1, attempts) + 1):
         result = transition(stop_first or attempt > 1)
         if result.outcome in (Outcome.UNKNOWN, Outcome.LOST, Outcome.STOPPED):
-            return result.trigger()
+            return result
         if result.outcome is Outcome.FAILED:
             detail = result.detail
             continue
@@ -82,4 +92,4 @@ def bringup(attempts, stop_first, transition, verify, activate) -> tuple[bool, s
         detail = verdict.detail
         if not verdict.retryable:
             break
-    return False, f"arm not ready after {attempt} attempt(s): {detail}"
+    return Result(Outcome.FAILED, f"arm not ready after {attempt} attempt(s): {detail}")

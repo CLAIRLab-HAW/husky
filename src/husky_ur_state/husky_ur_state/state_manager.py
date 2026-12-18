@@ -229,8 +229,8 @@ class StateManager(Node):
 
     def _ensure_trajectory_controller_mode(self):
         if not self.ensure_trajectory_controller_mode:
-            return True, "arm ready, trajectory check disabled"
-        return self.modes.set_controller_mode(self.trajectory_controller_mode).trigger()
+            return Result(Outcome.SUCCESS, "arm ready, trajectory controller mode not checked")
+        return self.modes.set_controller_mode(self.trajectory_controller_mode)
 
     def _release(self):
         """Release the command controllers before a SetMode."""
@@ -271,7 +271,7 @@ class StateManager(Node):
         """Confirm the requested controller even when the arm was already running."""
         ready = self._already_ready()
         if ready is None:
-            return False, "arm state unknown"
+            return Result(Outcome.FAILED, "arm state unknown")
         if ready:
             return self._ensure_trajectory_controller_mode()
         return self._bringup(stop_program_first=False)
@@ -293,10 +293,10 @@ class StateManager(Node):
         """
         released = self._release()
         if released.outcome in (Outcome.UNKNOWN, Outcome.LOST):
-            return released.trigger()
+            return released
         if released.outcome is Outcome.FAILED:
             self.get_logger().warn(f"release failed before power off: {released.detail}")
-        return self._set_robot_mode(RobotMode.POWER_OFF, stop_program=True, play_program=False).trigger()
+        return self._set_robot_mode(RobotMode.POWER_OFF, stop_program=True, play_program=False)
 
     # ======================================================================
     # auto recovery: brings the arm up after a late power-up with no manual step
@@ -329,17 +329,17 @@ class StateManager(Node):
         """
         if not self._needs_recover():
             self._needs_recover_count = 0
-            return True, "nothing to recover"
+            return Result(Outcome.SUCCESS, "nothing to recover")
         self._needs_recover_count += 1
         if self._needs_recover_count < max(1, self.auto_recover_settle):
-            return True, "observing"  # debounce: only act after several consistent observations
+            return Result(Outcome.SUCCESS, "observing")  # debounce: only act after several consistent observations
         self._needs_recover_count = 0
         self.get_logger().warn(
             "auto recovery: arm powered, but ExternalControl is not running (late power-up / Paused) ─▶ recover"
         )
-        ok, detail = self.recover()
-        self.get_logger().info(f"auto recovery: recover ─▶ success={ok} ({detail})")
-        return ok, detail
+        recovered = self.recover()
+        self.get_logger().info(f"auto recovery: recover ─▶ {recovered.outcome.name} ({recovered.detail})")
+        return recovered
 
     # ======================================================================
     # service callbacks
@@ -355,16 +355,15 @@ class StateManager(Node):
             return response
         try:
             previous = self._goal.poll(wait_for_future, 0, 0)
-            if previous.outcome is Outcome.UNKNOWN:
+            if previous.outcome in (Outcome.UNKNOWN, Outcome.LOST):
                 response.success, response.message = previous.trigger()
                 return response
             unresolved = self.modes.unresolved()
             if unresolved:
                 response.success, response.message = unresolved.trigger()
                 return response
-            ok, msg = fn()
-            response.success = ok
-            response.message = msg
+            # Every operation answers with a Result; here alone it becomes a Trigger reply.
+            response.success, response.message = fn().trigger()
         except Exception as exc:  # defensive: never let the service thread die
             self.get_logger().error(f"Exception: {exc}")
             response.success = False
@@ -383,10 +382,10 @@ class StateManager(Node):
         return self._run_locked(self.power_off, response)
 
     def _srv_controller_mode(self, mode, response):
-        return self._run_locked(lambda: self.modes.set_controller_mode(mode).trigger(), response)
+        return self._run_locked(lambda: self.modes.set_controller_mode(mode), response)
 
     def _srv_release(self, _request, response):
-        return self._run_locked(lambda: self.modes.release().trigger(), response)
+        return self._run_locked(self.modes.release, response)
 
     def _srv_active(self, _request, response):
         """Read-only: not under the lock, so it answers during a transition too."""

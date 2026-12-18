@@ -73,8 +73,8 @@ controller modes in one node, under one lock and with one record of what is left
 1. **One at a time.** Every arm transition and every controller switch runs alone: a mode switch or release asked for
    during a prepare, recover or power-off is refused, as is a second transition.
 2. **Nothing after an unresolved one.** A `SetMode` or controller switch that timed out (`UNKNOWN`) refuses every later
-   call, of either kind, until a later call sees its answer. A switch whose call ended in an exception (`LOST`) has no
-   answer, and keeps refusing.
+   call, of either kind, until a later call sees its answer. A `SetMode` stage or switch whose call ended in an
+   exception (`LOST`) has no answer, and keeps refusing.
 3. **A release before every SetMode.** A bring-up needs it confirmed. A power-off goes ahead after a definitive release
    failure (`switch_controller` refused, or never reached, with nothing left pending), never after an unresolved one.
 
