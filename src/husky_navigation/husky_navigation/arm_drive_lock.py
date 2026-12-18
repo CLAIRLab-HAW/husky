@@ -24,6 +24,9 @@ DRIVE_POSES = ("forward", "packed")
 JOINT_TOLERANCE_RAD = 0.05
 #: Joint states older than this say nothing about the arm [s]: the relay publishes at ~50 Hz.
 JOINT_STALE_S = 0.5
+#: How far a stamp may lie ahead of the receipt clock [s]: the broadcaster stamps on this machine's clock, before the
+#: relay hands the state on, so a stamp further ahead is no measurement.
+JOINT_AHEAD_S = 0.05
 #: The UR5's joints in the order robot.yaml's ``joints`` lists them, after the arm's name prefix.
 UR_JOINTS = ("shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint", "wrist_1_joint", "wrist_2_joint",
              "wrist_3_joint")  # fmt: skip
@@ -68,12 +71,15 @@ class ArmDriveLock:
         if bad:
             raise ValueError(f"drive poses with nonfinite joint angles: {bad}")
 
-    def joints(self, stamp: float, names: Sequence[str], values: Sequence[float]) -> None:
-        """One joint state: the arm's joints among ``names``.
+    def joints(self, stamp: float, names: Sequence[str], values: Sequence[float], now: float) -> None:
+        """One joint state, measured at ``stamp`` and received at ``now``: the arm's joints among ``names``.
 
-        A joint keeps the newest stamp it has seen, valid value or not, and takes only a sample newer than that: a
-        late delivery can neither bring back a position an invalid one dropped nor overwrite a newer one.
+        A stamp more than ``JOINT_AHEAD_S`` ahead of ``now`` is no measurement and changes nothing.  A joint keeps the
+        newest stamp it has seen, valid value or not, and takes only a sample newer than that: a late delivery can
+        neither bring back a position an invalid one dropped nor overwrite a newer one.
         """
+        if isfinite(stamp) and not (isfinite(now) and stamp <= now + JOINT_AHEAD_S):
+            return
         wanted = {joint for pose in self.poses.values() for joint in pose}
         for index, name in enumerate(names):
             if name not in wanted or (isfinite(stamp) and stamp <= self._stamps_s.get(name, float("-inf"))):
@@ -95,7 +101,7 @@ class ArmDriveLock:
 
         A clock reset is this clock reading less than at the call before, never a message's stamp: then every joint
         starts over, and the lock holds until fresh states arrive.  A stamp ahead of the clock is no fresh state either;
-        it holds the lock until the clock has passed it.
+        joints() refuses one, so none reaches here.
         """
         went_back = isfinite(now) and self._last_now_s is not None and now < self._last_now_s
         if isfinite(now):
@@ -149,7 +155,7 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - needs a r
             was["locked"] = locked
 
     def on_joints(msg: JointState) -> None:
-        lock.joints(stamp_s(msg.header), msg.name, msg.position)
+        lock.joints(stamp_s(msg.header), msg.name, msg.position, now_s())
 
     node.create_subscription(JointState, joint_states_topic(), on_joints, 50)
     node.create_timer(0.05, publish)

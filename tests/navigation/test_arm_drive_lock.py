@@ -14,7 +14,7 @@ POSES = adl.drive_poses_from_robot_yaml(ROBOT_YAML.read_text(encoding="utf-8"))
 
 def _lock_at(pose: dict[str, float], now: float = 10.0, stamp: float = 10.0) -> adl.ArmDriveLock:
     lock = adl.ArmDriveLock(POSES)
-    lock.joints(stamp, list(pose), list(pose.values()))
+    lock.joints(stamp, list(pose), list(pose.values()), now=stamp)
     return lock
 
 
@@ -50,7 +50,7 @@ def test_silent_joint_states_lock():
 
 def test_joint_states_without_the_arm_lock():
     lock = adl.ArmDriveLock(POSES)
-    lock.joints(10.0, ["front_left_wheel_joint"], [1.0])
+    lock.joints(10.0, ["front_left_wheel_joint"], [1.0], now=10.0)
     assert lock.verdict(10.0)[0]
 
 
@@ -61,9 +61,9 @@ def test_invalid_feedback_for_any_arm_joint_locks_even_after_a_valid_pose(pose_n
     pose = POSES[pose_name]
     lock = _lock_at(pose)
     names = list(pose)
-    lock.joints(10.1, [names[index]], [value])
+    lock.joints(10.1, [names[index]], [value], now=10.1)
     assert lock.verdict(10.1)[0]
-    lock.joints(10.2, [names[index]], [pose[names[index]]])
+    lock.joints(10.2, [names[index]], [pose[names[index]]], now=10.2)
     assert not lock.verdict(10.2)[0]
 
 
@@ -71,7 +71,7 @@ def test_one_fresh_joint_does_not_refresh_the_other_joints():
     pose = POSES["forward"]
     lock = _lock_at(pose)
     joint = next(iter(pose))
-    lock.joints(11.0, [joint], [pose[joint]])
+    lock.joints(11.0, [joint], [pose[joint]], now=11.0)
     locked, why = lock.verdict(11.0)
     assert locked and "fresh" in why
 
@@ -80,7 +80,7 @@ def test_partial_messages_unlock_only_when_every_joint_is_fresh():
     pose = POSES["packed"]
     lock = adl.ArmDriveLock(POSES)
     for index, (joint, value) in enumerate(pose.items()):
-        lock.joints(10.0 + index * 0.01, [joint], [value])
+        lock.joints(10.0 + index * 0.01, [joint], [value], now=10.0 + index * 0.01)
         assert lock.verdict(10.05)[0] is (index < len(pose) - 1)
 
 
@@ -88,7 +88,7 @@ def test_partial_messages_unlock_only_when_every_joint_is_fresh():
 def test_shortened_position_arrays_invalidate_the_named_joints_without_values(count):
     pose = POSES["forward"]
     lock = _lock_at(pose)
-    lock.joints(10.1, list(pose), list(pose.values())[:count])
+    lock.joints(10.1, list(pose), list(pose.values())[:count], now=10.1)
     assert lock.verdict(10.1)[0]
 
 
@@ -96,7 +96,7 @@ def test_shortened_position_arrays_invalidate_the_named_joints_without_values(co
 def test_nonfinite_feedback_timestamps_cannot_keep_cached_values_valid(stamp):
     pose = POSES["forward"]
     lock = _lock_at(pose)
-    lock.joints(stamp, list(pose), list(pose.values()))
+    lock.joints(stamp, list(pose), list(pose.values()), now=stamp)
     assert lock.verdict(10.1)[0]
 
 
@@ -138,7 +138,7 @@ def test_a_repeated_pose_name_refuses_to_start():
 def test_a_measurement_delivered_late_locks():
     lock = adl.ArmDriveLock(POSES)
     forward = POSES["forward"]
-    lock.joints(10.0, list(forward), list(forward.values()))
+    lock.joints(10.0, list(forward), list(forward.values()), now=10.0)
     assert lock.verdict(10.0 + adl.JOINT_STALE_S + 0.1)[0]
 
 
@@ -146,8 +146,8 @@ def test_a_late_measurement_does_not_overwrite_a_newer_one():
     forward = POSES["forward"]
     out = {j: v + 1.0 for j, v in forward.items()}
     lock = adl.ArmDriveLock(POSES)
-    lock.joints(5.2, list(out), list(out.values()))
-    lock.joints(5.0, list(forward), list(forward.values()))  # measured earlier, delivered later
+    lock.joints(5.2, list(out), list(out.values()), now=5.2)
+    lock.joints(5.0, list(forward), list(forward.values()), now=5.0)  # measured earlier, delivered later
     assert lock.verdict(5.3)[0]
 
 
@@ -155,10 +155,10 @@ def test_a_clock_reset_starts_every_joint_over():
     forward = POSES["forward"]
     out = {j: v + 1.0 for j, v in forward.items()}
     lock = adl.ArmDriveLock(POSES)
-    lock.joints(100.0, list(out), list(out.values()))
+    lock.joints(100.0, list(out), list(out.values()), now=100.0)
     assert lock.verdict(100.05)[0]  # the node's timer reads the clock every 50 ms
     assert lock.verdict(1.0) == (True, "the clock went back: the joint states start over")
-    lock.joints(1.0, list(forward), list(forward.values()))
+    lock.joints(1.0, list(forward), list(forward.values()), now=1.0)
     assert lock.verdict(1.1) == (False, "arm in forward")
 
 
@@ -166,9 +166,9 @@ def test_an_invalid_value_keeps_its_stamp_against_a_late_valid_one():
     forward = POSES["forward"]
     out = {j: v + 1.0 for j, v in forward.items()}
     lock = adl.ArmDriveLock(POSES)
-    lock.joints(5.2, list(out), list(out.values()))
-    lock.joints(5.25, list(forward), [float("nan")] * len(forward))
-    lock.joints(5.0, list(forward), list(forward.values()))  # measured before both, delivered last
+    lock.joints(5.2, list(out), list(out.values()), now=5.2)
+    lock.joints(5.25, list(forward), [float("nan")] * len(forward), now=5.25)
+    lock.joints(5.0, list(forward), list(forward.values()), now=5.0)  # measured before both, delivered last
     assert lock.verdict(5.3)[0]
 
 
@@ -177,9 +177,9 @@ def test_an_old_message_of_other_joints_does_not_reset_the_arm():
     forward = POSES["forward"]
     out = {j: v + 1.0 for j, v in forward.items()}
     lock = adl.ArmDriveLock(POSES)
-    lock.joints(5.2, list(out), list(out.values()))
-    lock.joints(4.6, ["front_left_wheel_joint"], [0.0])
-    lock.joints(5.0, list(forward), list(forward.values()))
+    lock.joints(5.2, list(out), list(out.values()), now=5.2)
+    lock.joints(4.6, ["front_left_wheel_joint"], [0.0], now=4.6)
+    lock.joints(5.0, list(forward), list(forward.values()), now=5.0)
     assert lock.verdict(5.3)[0]
 
 
@@ -187,9 +187,9 @@ def test_an_old_arm_message_does_not_reset_the_arm_either():
     forward = POSES["forward"]
     out = {j: v + 1.0 for j, v in forward.items()}
     lock = adl.ArmDriveLock(POSES)
-    lock.joints(5.2, list(out), list(out.values()))
-    lock.joints(4.0, list(forward), list(forward.values()))
-    lock.joints(5.0, list(forward), list(forward.values()))
+    lock.joints(5.2, list(out), list(out.values()), now=5.2)
+    lock.joints(4.0, list(forward), list(forward.values()), now=4.0)
+    lock.joints(5.0, list(forward), list(forward.values()), now=5.0)
     assert lock.verdict(5.3)[0]
 
 
@@ -197,22 +197,28 @@ def test_a_partial_late_message_keeps_the_newer_joints():
     forward = POSES["forward"]
     names = list(forward)
     lock = adl.ArmDriveLock(POSES)
-    lock.joints(5.2, names, [v + 1.0 for v in forward.values()])
-    lock.joints(5.3, names[1:], list(forward.values())[1:])
-    lock.joints(5.1, names[:1], [forward[names[0]]])  # late: must not put the first joint back in the pose
+    lock.joints(5.2, names, [v + 1.0 for v in forward.values()], now=5.2)
+    lock.joints(5.3, names[1:], list(forward.values())[1:], now=5.3)
+    lock.joints(5.1, names[:1], [forward[names[0]]], now=5.1)  # late: must not put the first joint back in the pose
     assert lock.verdict(5.35)[0]
 
 
-def test_a_stamp_ahead_of_the_clock_is_no_clock_reset():
+def test_a_stamp_ahead_of_the_clock_changes_nothing():
+    """The reviewed sequence: a drive pose stamped 6.00 s received at 5.23 s, then the arm out of the poses again."""
     forward = POSES["forward"]
     out = {j: v + 1.0 for j, v in forward.items()}
-    first = next(iter(out))
     lock = adl.ArmDriveLock(POSES)
-    lock.joints(5.2, list(out), list(out.values()))
+    lock.joints(5.2, list(out), list(out.values()), now=5.21)
     assert lock.verdict(5.21)[0]
-    lock.joints(6.0, [first], [out[first]])  # stamped ahead of the clock
+    lock.joints(6.0, list(forward), list(forward.values()), now=5.23)  # ahead of the clock: no measurement
     assert lock.verdict(5.23)[0]
-    lock.joints(5.0, list(forward), list(forward.values()))  # late
-    assert lock.verdict(5.25)[0]
-    lock.joints(6.1, list(forward), list(forward.values()))  # fresh, once the clock has passed the odd stamp
-    assert lock.verdict(6.15) == (False, "arm in forward")
+    lock.joints(5.95, list(out), list(out.values()), now=5.97)
+    assert lock.verdict(5.97)[0]
+    assert lock.verdict(6.01)[0], "the odd stamp was never kept, so nothing unlocks once the clock passes it"
+
+
+def test_a_stamp_just_ahead_of_the_clock_is_a_measurement():
+    forward = POSES["forward"]
+    lock = adl.ArmDriveLock(POSES)
+    lock.joints(5.02, list(forward), list(forward.values()), now=5.0)
+    assert lock.verdict(5.03) == (False, "arm in forward")
