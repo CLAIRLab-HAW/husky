@@ -246,7 +246,7 @@
     "value": "1"
    },
    {
-    "key": "arm_powered",
+    "key": "tool_supply_possible",
     "value": "true"
    },
    {

@@ -341,8 +341,8 @@ msgid "Last command"
 msgstr "Letzter Befehl"
 
 #: src/components/ManipulatorPanel.tsx:342
-msgid "Force signal"
-msgstr "Kraftsignal"
+msgid "Force channel (AI3)"
+msgstr "Kraftkanal (AI3)"
 
 #: src/components/ManipulatorPanel.tsx:361
 msgid "Manipulator"

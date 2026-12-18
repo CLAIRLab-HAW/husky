@@ -241,14 +241,14 @@ def arm_controllers_level(controllers, required, command=(), arm_off=False):
 
 def arm_mode_status(robot_mode, safety_mode, robot_ip):
     """The Arm Mode status ─▶ (Verdict, values)."""
-    powered = tool_supply_possible(robot_mode)
+    supply = tool_supply_possible(robot_mode)
     return arm_mode_level(robot_mode, safety_mode), {
         "robot_mode": robot_mode_name(robot_mode),
         "robot_mode_id": robot_mode,
         "safety_mode": safety_mode_name(safety_mode),
         "safety_mode_id": safety_mode,
         # Derived for the UI: co-decides the gripper display.
-        "arm_powered": flag(powered),
+        "tool_supply_possible": flag(supply),
         "robot_ip": robot_ip,
     }
 

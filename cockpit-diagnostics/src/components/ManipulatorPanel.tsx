@@ -278,7 +278,7 @@ const GripperCard = ({
      * equivalent on the Tool-DO path, where the old "Force preset" line sat.
      */
     const safetyFailed = boolOf(gripper, "safety_failed");
-    const forceRaw = numberOf(gripper, "ai3_v");
+    const ai3V = numberOf(gripper, "ai3_v");
     const level = worstLevel([gripper]);
     const isInactive = level === LEVEL_INACTIVE;
 
@@ -329,8 +329,8 @@ const GripperCard = ({
                             <Term label={_("Last command")}>
                                 {valueOf(gripper, "last_command") ?? _("unknown")}
                             </Term>
-                            <Term label={_("Force signal")}>
-                                {forceRaw === null ? _("unknown") : `${forceRaw.toFixed(2)} V`}
+                            <Term label={_("Force channel (AI3)")}>
+                                {ai3V === null ? _("unknown") : `${ai3V.toFixed(2)} V`}
                             </Term>
                         </DescriptionList>
                     </div>

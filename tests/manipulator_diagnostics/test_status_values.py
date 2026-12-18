@@ -46,10 +46,10 @@ def test_the_arm_mode_values_name_the_modes_and_whether_the_arm_is_powered():
         "robot_mode_id": 7,
         "safety_mode": "NORMAL",
         "safety_mode_id": 1,
-        "arm_powered": "true",
+        "tool_supply_possible": "true",
         "robot_ip": "192.0.2.1",
     }
-    assert arm_mode_status(None, None, "192.0.2.1")[1]["arm_powered"] == "unknown"
+    assert arm_mode_status(None, None, "192.0.2.1")[1]["tool_supply_possible"] == "unknown"
 
 
 @pytest.mark.parametrize(
