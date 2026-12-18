@@ -298,3 +298,28 @@ def test_the_mode_services_keep_the_path_every_client_calls():
     source = (PACKAGE / "state_manager.py").read_text(encoding="utf-8")
     assert '"controller_modes_ns", "ur_controller_mode_manager"' in source
     assert 'f"{controller_modes_ns}/mode/{name}"' in source and 'f"{controller_modes_ns}/release"' in source
+
+
+def test_auto_recover_decides_and_acts_under_the_lock(arm):
+    """The reviewed order: a power_off finishing while the watcher reads the arm must not be undone by a recover."""
+    robot_mode = sys.modules["husky_ur_state.arm_state"].RobotMode
+    state = {"robot_mode": robot_mode.IDLE}
+    targets, raced = [], []
+
+    def set_robot_mode(target, **_kwargs):
+        targets.append(target)
+        state["robot_mode"] = target
+        return Result(Outcome.SUCCESS, "done")
+
+    def program_running():
+        raced.append(_call(arm, "_srv_power_off"))  # another caller, while the watcher observes
+        return False
+
+    arm._set_robot_mode.side_effect = set_robot_mode
+    arm.arm_state.program_running.side_effect = program_running
+    arm.arm_state.robot_mode.side_effect = lambda: state["robot_mode"]
+    arm.auto_recover_settle, arm._needs_recover_count = 1, 0
+    arm._already_ready = Mock(return_value=False)
+    arm._auto_recover_tick()
+    assert not raced[0].success, "the power_off waits for the watcher's decision, not the other way round"
+    assert robot_mode.POWER_OFF not in targets

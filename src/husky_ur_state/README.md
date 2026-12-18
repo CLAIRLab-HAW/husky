@@ -100,7 +100,8 @@ stop**, unlike a mere `prepare`/`play` that resumes the paused state with a stal
 That restores the arm's motion link; the **gripper** is not part of it — the RG6 hangs off
 the OnRobot URCap, and no ROS service can power its tool connector (see
 [`tools`](../../../tools/README.md)). Only powered states are touched;
-`POWER_OFF`/`BOOTING`/`BACKDRIVE` are left untouched. The watcher requires explicit opt-in.
+`POWER_OFF`/`BOOTING`/`BACKDRIVE` are left untouched. The watcher requires explicit opt-in. It observes and recovers
+under the node's one lock, so a power-off cannot end between its observation and its recover.
 
 > **CB3 special case:** `robot_state_helper` clears a protective stop *immediately*, but the
 > CB3 refuses this < 5 s after it was triggered. Therefore every bring-up reads

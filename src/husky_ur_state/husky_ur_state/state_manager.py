@@ -316,24 +316,30 @@ class StateManager(Node):
         return needs_recover(robot_mode_name(self.arm_state.robot_mode()), prog)
 
     def _auto_recover_tick(self):
-        # Is a prepare/recover already running (manual OR automatic)? ─▶ do not butt in.
+        # Is a transition already running (manual OR automatic)? ─▶ do not butt in.
         if self._lock.locked():
             self._needs_recover_count = 0
             return
+        self._run_locked(self._auto_recover_step, Trigger.Response())
+
+    def _auto_recover_step(self):
+        """One watcher observation, and the recover it decides, under the lock.
+
+        Under it, no power_off can end between the observation and the recover, so the recover never undoes one.
+        """
         if not self._needs_recover():
             self._needs_recover_count = 0
-            return
+            return True, "nothing to recover"
         self._needs_recover_count += 1
         if self._needs_recover_count < max(1, self.auto_recover_settle):
-            return  # debounce: only act after several consistent observations
+            return True, "observing"  # debounce: only act after several consistent observations
         self._needs_recover_count = 0
         self.get_logger().warn(
-            "auto recovery: arm powered, but ExternalControl is not running "
-            "(late power-up / Paused) ─▶ running recover ..."
+            "auto recovery: arm powered, but ExternalControl is not running (late power-up / Paused) ─▶ recover"
         )
-        resp = Trigger.Response()
-        self._run_locked(self.recover, resp)
-        self.get_logger().info(f"auto recovery: recover ─▶ success={resp.success} ({resp.message})")
+        ok, detail = self.recover()
+        self.get_logger().info(f"auto recovery: recover ─▶ success={ok} ({detail})")
+        return ok, detail
 
     # ======================================================================
     # service callbacks
