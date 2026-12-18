@@ -14,8 +14,8 @@ names from here, and neither from the other.
 
 - **Models and their drivers** (`husky_lidar.models`): a `LidarModel` names its driver, the device type the driver
   knows it by, and the sweep an engine casts in its stead (scan lines, azimuths, rate, blind zone).
-  `launch/lidar.launch.py` starts the driver of `model:=<name>` (without it the RS16, whose recording the container
-  replays):
+  `launch/lidar.launch.py` starts the driver of `lidar_model:=<name>` (without it the RS16, whose recording the
+  container replays):
 
   | Model | Driver module | Driver | Sweep a sim casts |
   |---|---|---|---|
@@ -71,8 +71,8 @@ names Foxy and Humble, not Jazzy, so that build is the first test of it (R88).
 
 ```bash
 ros2 launch husky_lidar lidar.launch.py namespace:=a200_0553 pcap:=/data/recordings/rs16_labor.pcap  # container
-ros2 launch husky_lidar lidar.launch.py namespace:=a200_0553 model:=rs16                               # robot
-ros2 launch husky_lidar lidar.launch.py namespace:=a200_0553 model:=qb2                                # the Qb2
+ros2 launch husky_lidar lidar.launch.py namespace:=a200_0553 lidar_model:=rs16                         # robot
+ros2 launch husky_lidar lidar.launch.py namespace:=a200_0553 lidar_model:=qb2                          # the Qb2
 ```
 
 `namespace` is required by every launch here: robot.yaml's `system.ros2.namespace`, which no package of this repo

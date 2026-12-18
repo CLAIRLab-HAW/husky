@@ -1,10 +1,11 @@
 """Sensor path of the lidar: the model's driver and the self filter -- the points, raw and without the robot's body.
 
 READ-ONLY: this launch commands nothing and may also run on the graph of the real robot.  It is all a consumer of the
-points needs; navigation's ``launch/scan.launch.py`` includes it.  ``model:=`` picks the driver (husky_lidar.models),
-the RS16 by default; ``pcap:=`` replays a recording and is rslidar_sdk's alone.  On the robot clearpath-platform-extras
-starts it through husky_bringup with robot.yaml's ``lidar_model``; driver and filter respawn, as that unit carries no
-Restart=.  Every name comes from husky_lidar.wiring (tests/test_lidar_launch_restates_no_wiring.py).
+points needs; navigation's ``launch/scan.launch.py`` includes it.  ``lidar_model:=`` picks the driver
+(husky_lidar.models), the RS16 by default; ``pcap:=`` replays a recording and is rslidar_sdk's alone.  On the robot
+clearpath-platform-extras starts it through husky_bringup with robot.yaml's ``lidar_model``; driver and filter respawn,
+as that unit carries no Restart=.  Every name comes from husky_lidar.wiring
+(tests/test_lidar_launch_restates_no_wiring.py).
 
 Inside the container (``namespace`` is robot.yaml's system.ros2.namespace; without ``pcap:=`` it reads the device)::
 
@@ -70,7 +71,7 @@ DRIVERS = {"rslidar": _rslidar, "blickfeld_qb2": _blickfeld_qb2}
 
 
 def _setup(context, *args, **kwargs):
-    model = models.model(LaunchConfiguration("model").perform(context))
+    model = models.model(LaunchConfiguration("lidar_model").perform(context))
     pcap = LaunchConfiguration("pcap").perform(context) or None
     namespace = LaunchConfiguration("namespace").perform(context).strip("/")
     return [
@@ -93,7 +94,7 @@ def generate_launch_description():
             ),
             use_respawn_argument(),
             DeclareLaunchArgument(
-                "model",
+                "lidar_model",
                 default_value=models.DEFAULT_MODEL,
                 choices=sorted(models.MODELS),
                 description="the lidar model (husky_lidar.models), robot.yaml's lidar_model on the robot",

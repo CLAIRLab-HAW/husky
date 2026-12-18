@@ -1,8 +1,8 @@
 """The lidar models this package can bring up, and what a simulator casts for each.
 
 ROS-free.  A model names its driver and the figures a sim plant needs to cast it (the scan lines, the azimuths, the
-rate, the blind zone); ``launch/lidar.launch.py`` picks the driver by ``model:=<name>``.  The robot carries ONE lidar,
-in the slot ``lidar3d_0``, and names its model in ``robot.yaml`` (``platform.extras.launch``, ``lidar_model``):
+rate, the blind zone); ``launch/lidar.launch.py`` picks the driver by ``lidar_model:=<name>``.  The robot carries ONE
+lidar, in the slot ``lidar3d_0``, and names its model in ``robot.yaml`` (``platform.extras.launch``, ``lidar_model``):
 :func:`robot_model` reads it there, for the container's sim plants as for anything else that has to agree with the
 robot.
 
@@ -27,7 +27,7 @@ DRIVERS = ("rslidar", "blickfeld_qb2")
 class LidarModel:
     """One lidar model: its driver and the sweep a simulator casts in its stead."""
 
-    #: The name ``model:=`` and robot.yaml's ``lidar_model`` take.
+    #: The name ``lidar_model:=`` and robot.yaml's ``lidar_model`` take.
     name: str
     #: One of :data:`DRIVERS`.
     driver: str
@@ -70,7 +70,7 @@ QB2 = LidarModel(
 
 MODELS = {model.name: model for model in (RS16, QB2)}
 
-#: What the launch starts without ``model:=``: the RS16, whose recording (data/recordings/rs16_labor.pcap) the
+#: What the launch starts without ``lidar_model:=``: the RS16, whose recording (data/recordings/rs16_labor.pcap) the
 #: container replays.
 DEFAULT_MODEL = RS16.name
 
