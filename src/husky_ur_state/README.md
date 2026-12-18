@@ -66,7 +66,8 @@ controller modes in one node, under one lock and with one record of what is left
 1. **One at a time.** Every arm transition and every controller switch runs alone: a mode switch or release asked for
    during a prepare, recover or power-off is refused, as is a second transition.
 2. **Nothing after an unresolved one.** A `SetMode` or controller switch that timed out refuses every later call, of
-   either kind, until a later call sees it complete.
+   either kind, until a later call sees its answer. A switch whose call ended in an exception has no answer, and keeps
+   refusing.
 3. **A release before every SetMode.** A bring-up needs it confirmed. A power-off goes ahead after a definitive release
    failure (`switch_controller` refused, or never reached, with nothing left pending), never after an unresolved one.
 
@@ -75,9 +76,9 @@ Program observations expire after one second of local receipt time. Older sample
 a dashboard refresh, which assumes the headless ExternalControl deployment.
 
 A timeout leaves the remote outcome unknown. The node retains the pending request in memory
-and rejects further transitions (including power-off) until a subsequent call can confirm
-completion. The controller manager likewise blocks new switches while a switch is pending.
-If no terminal reply arrives, operator reconciliation is required. Restarting a node loses
+and rejects further transitions and switches (including power-off) until a subsequent call can confirm
+completion. If no terminal reply arrives, or the call ends in an exception instead, operator reconciliation is
+required: check the controllers and the arm, then restart the node. Restarting a node loses
 this local tracking. A Trigger timeout does not cancel a remote action.
 
 ### Auto-recovery on late arm power-on (`auto_recover`, default off)

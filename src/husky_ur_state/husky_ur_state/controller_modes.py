@@ -39,18 +39,20 @@ class ControllerModes:
 
     # ---- the switch left open ------------------------------------------------
     def unresolved(self):
-        """Why no further call may run, or ``None``: a switch that timed out and has not answered yet.
+        """Why no further call may run, or ``None``: a switch without an answer from the controller_manager.
 
-        One that answered since is consumed here, so a late reply unblocks the next call.
+        A late answer, ok or refused, confirms the switch ended and is consumed here, so it unblocks the next call.  A
+        future that ended in an exception is no answer: the switch may still have run, so it keeps blocking until an
+        operator has checked the controllers and restarted the node (README, "Completion guarantees").
         """
         pending = self._pending_switch
         if pending is None:
             return None
         if not pending.done():
             return "previous controller switch unresolved"
-        self._pending_switch = None
         if pending.exception() is not None:
-            self.log.warn(f"a controller switch that timed out failed late: {pending.exception()}")
+            return f"previous controller switch ended without an answer ({pending.exception()}): outcome unknown"
+        self._pending_switch = None
         return None
 
     # ---- low level ----------------------------------------------------------

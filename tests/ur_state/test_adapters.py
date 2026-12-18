@@ -225,11 +225,25 @@ def test_an_unresolved_set_mode_refuses_every_controller_change(arm):
     assert _call(arm, "_srv_mode", "freedrive").success
 
 
-def test_a_switch_that_failed_late_does_not_block_the_next_call(arm):
-    failed = Future()
-    failed.set_exception(RuntimeError("service died"))
-    arm.modes._pending_switch = failed
+@pytest.mark.parametrize("reply", [SimpleNamespace(ok=True), SimpleNamespace(ok=False)], ids=["ok", "refused"])
+def test_a_late_answer_unblocks_the_next_call(arm, world, reply):
+    world.reply = Future()
+    assert not _call(arm, "_srv_power_off").success
+    world.reply.set_result(reply)
+    world.reply = None
     assert _call(arm, "_srv_release").success
+
+
+def test_a_switch_that_ended_in_an_exception_keeps_blocking(arm, world):
+    """No answer from the controller_manager: the switch may have run, whether or not it can be reached now."""
+    world.reply = Future()
+    assert not _call(arm, "_srv_power_off").success
+    world.reply.set_exception(RuntimeError("service died"))
+    world.reachable = False
+    response = _call(arm, "_srv_power_off")
+    assert not response.success and "outcome unknown" in response.message
+    assert [r.success for r in _others(arm)] == [False, False]
+    arm._set_mode.assert_not_called()
 
 
 # ---- 3: a release before every SetMode -------------------------------------------------------------------------
