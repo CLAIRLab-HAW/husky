@@ -7,11 +7,11 @@ from husky_manipulator_diagnostics.arm import (
     arm_control_level,
     arm_controllers_level,
     arm_is_off,
-    arm_is_powered,
     arm_joints_level,
     arm_mode_level,
     robot_mode_name,
     safety_mode_name,
+    tool_supply_possible,
 )
 from husky_manipulator_diagnostics.gripper import (
     gripper_level,
@@ -137,9 +137,9 @@ def test_the_measured_cases():
     assert gripper_summary(None, False, False, 0.160) == "width unknown"
 
     # --- arm state --------------------------------------------------------
-    assert arm_is_powered(7) and arm_is_powered(6) and arm_is_powered(4)
-    assert not arm_is_powered(3) and not arm_is_powered(2)
-    assert arm_is_powered(None) is None
+    assert tool_supply_possible(7) and tool_supply_possible(6) and tool_supply_possible(4)
+    assert not tool_supply_possible(3) and not tool_supply_possible(2)
+    assert tool_supply_possible(None) is None
     assert arm_is_off(3) and not arm_is_off(7)
 
 

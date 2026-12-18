@@ -14,10 +14,10 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-#: Robot modes in which the arm carries current, so ExternalControl COULD run.  ``POWER_OFF``/``DISCONNECTED``/
-#: ``BOOTING`` are deliberately absent (arm off, or not up yet), and so is ``BACKDRIVE``: that is hand guiding, and
-#: somebody has their hands on the arm.
-POWERED_MODES = ("POWER_ON", "IDLE", "RUNNING")
+#: Robot modes in which needs_recover may act: the arm carries current, so ExternalControl COULD run.  ``POWER_OFF``,
+#: ``DISCONNECTED``, ``BOOTING`` are deliberately absent (arm off, or not up yet), and so is ``BACKDRIVE``: that is hand
+#: guiding, and somebody has their hands on the arm.
+RECOVER_MODES = ("POWER_ON", "IDLE", "RUNNING")
 
 #: Safety modes in which the arm may move.  ``REDUCED`` counts: the arm works, just more slowly.
 GOOD_SAFETY = ("NORMAL", "REDUCED")
@@ -59,7 +59,7 @@ def needs_recover(robot_mode: str | None, program_running: bool | None) -> bool:
     """
     if program_running is not False:
         return False
-    return robot_mode in POWERED_MODES
+    return robot_mode in RECOVER_MODES
 
 
 def is_ready(robot_mode: str | None, safety: str | None, program_running: bool | None) -> bool:

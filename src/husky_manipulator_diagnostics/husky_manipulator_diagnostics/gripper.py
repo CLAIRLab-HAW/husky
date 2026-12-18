@@ -3,7 +3,7 @@ verdict and summary.  ROS-free."""
 
 import json
 
-from .arm import arm_is_off, arm_is_powered, robot_mode_name
+from .arm import arm_is_off, robot_mode_name, tool_supply_possible
 from .values import age_text, flag, number, text
 from .verdict import ERROR, OK, WARN, Verdict, inactive
 
@@ -101,7 +101,7 @@ def gripper_level(state_age, timeout, signal_valid, robot_mode, ai2_v, dead_thre
         raw = "n/a" if ai2_v is None else f"{ai2_v:.2f} V"
         if arm_is_off(robot_mode):
             return inactive(f"arm switched off - gripper without supply (tool signal {raw})")
-        if arm_is_powered(robot_mode) is False:
+        if tool_supply_possible(robot_mode) is False:
             return Verdict(
                 WARN,
                 f"arm not powered ({robot_mode_name(robot_mode)}) - gripper without supply (tool signal {raw})",

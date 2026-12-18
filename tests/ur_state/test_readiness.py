@@ -14,7 +14,7 @@ from __future__ import annotations
 import pytest
 from husky_ur_state.readiness import (
     GOOD_SAFETY,
-    POWERED_MODES,
+    RECOVER_MODES,
     RETRYABLE_SAFETY,
     TERMINAL_SAFETY,
     classify_ready,
@@ -29,7 +29,7 @@ def test_a_powered_arm_with_a_paused_program_needs_recovery():
     assert needs_recover("POWER_ON", program_running=False) is True
 
 
-@pytest.mark.parametrize("mode", POWERED_MODES)
+@pytest.mark.parametrize("mode", RECOVER_MODES)
 def test_every_powered_mode_triggers_the_recovery(mode):
     assert needs_recover(mode, program_running=False) is True
 

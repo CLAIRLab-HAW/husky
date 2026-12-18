@@ -74,14 +74,14 @@ UR_JOINT_COUNT = 6
 #: robot_mode values in which the arm is powered -- and in which the 24 V tool supply of the RG6 CAN therefore be
 #: present at all (the gripper hangs off the UR tool connector).  BACKDRIVE (freedrive) counts: motors unpowered, but
 #: controller and tool connector supplied.
-ARM_POWERED_MODES = {RobotMode.POWER_ON, RobotMode.IDLE, RobotMode.BACKDRIVE, RobotMode.RUNNING}
+TOOL_SUPPLY_MODES = {RobotMode.POWER_ON, RobotMode.IDLE, RobotMode.BACKDRIVE, RobotMode.RUNNING}
 
 
-def arm_is_powered(robot_mode):
+def tool_supply_possible(robot_mode):
     """Can there be any voltage at the tool connector? ─▶ True/False/None."""
     if robot_mode is None:
         return None
-    return robot_mode in ARM_POWERED_MODES
+    return robot_mode in TOOL_SUPPLY_MODES
 
 
 def arm_is_off(robot_mode):
@@ -241,7 +241,7 @@ def arm_controllers_level(controllers, required, command=(), arm_off=False):
 
 def arm_mode_status(robot_mode, safety_mode, robot_ip):
     """The Arm Mode status ─▶ (Verdict, values)."""
-    powered = arm_is_powered(robot_mode)
+    powered = tool_supply_possible(robot_mode)
     return arm_mode_level(robot_mode, safety_mode), {
         "robot_mode": robot_mode_name(robot_mode),
         "robot_mode_id": robot_mode,
