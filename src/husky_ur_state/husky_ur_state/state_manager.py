@@ -18,61 +18,16 @@ from rclpy.action import ActionClient
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
-from rclpy.qos import DurabilityPolicy, QoSProfile
-from std_msgs.msg import Bool
 from std_srvs.srv import Trigger
 from ur_dashboard_msgs.action import SetMode
 from ur_dashboard_msgs.msg import RobotMode, SafetyMode
-from ur_dashboard_msgs.srv import GetRobotMode, GetSafetyMode, IsProgramRunning
 
+from .arm_state import ArmStateReader, robot_mode_name, safety_mode_name
 from .controller_modes import ControllerModes
 from .futures import wait_for_future
 from .readiness import classify_ready, describe_state, is_ready, needs_recover
 from .switching import DEFAULT_MODE_CONTROLLERS, DEFAULT_MODE_NAMES
 from .transitions import Outcome, PendingGoal, Result, bringup
-
-# Human-readable names for log output (the constants come from the .msg files).
-ROBOT_MODE_NAMES = {
-    RobotMode.NO_CONTROLLER: "NO_CONTROLLER",
-    RobotMode.DISCONNECTED: "DISCONNECTED",
-    RobotMode.CONFIRM_SAFETY: "CONFIRM_SAFETY",
-    RobotMode.BOOTING: "BOOTING",
-    RobotMode.POWER_OFF: "POWER_OFF",
-    RobotMode.POWER_ON: "POWER_ON",
-    RobotMode.IDLE: "IDLE",
-    RobotMode.BACKDRIVE: "BACKDRIVE",
-    RobotMode.RUNNING: "RUNNING",
-    RobotMode.UPDATING_FIRMWARE: "UPDATING_FIRMWARE",
-}
-
-SAFETY_MODE_NAMES = {
-    SafetyMode.NORMAL: "NORMAL",
-    SafetyMode.REDUCED: "REDUCED",
-    SafetyMode.PROTECTIVE_STOP: "PROTECTIVE_STOP",
-    SafetyMode.RECOVERY: "RECOVERY",
-    SafetyMode.SAFEGUARD_STOP: "SAFEGUARD_STOP",
-    SafetyMode.SYSTEM_EMERGENCY_STOP: "SYSTEM_EMERGENCY_STOP",
-    SafetyMode.ROBOT_EMERGENCY_STOP: "ROBOT_EMERGENCY_STOP",
-    SafetyMode.VIOLATION: "VIOLATION",
-    SafetyMode.FAULT: "FAULT",
-    SafetyMode.VALIDATE_JOINT_ID: "VALIDATE_JOINT_ID",
-    SafetyMode.UNDEFINED_SAFETY_MODE: "UNDEFINED_SAFETY_MODE",
-}
-
-
-def _robot_mode_name(mode):
-    """Mode number -> name.  ``None`` (nothing readable) passes through as ``None``, not as ``UNKNOWN(None)``.
-
-    These two tables are the only bridge between the ``ur_dashboard_msgs`` integers and the mode names that
-    ``readiness`` decides on -- which is why they pass a missing reading through untouched instead of coining a name
-    for it: "not readable" is a different answer from "a mode I do not know", and only the second one is a
-    ``UNKNOWN(n)``."""
-    return None if mode is None else ROBOT_MODE_NAMES.get(mode, f"UNKNOWN({mode})")
-
-
-def _safety_mode_name(mode):
-    """Safety mode number -> name; ``None`` passes through.  See ``_robot_mode_name``."""
-    return None if mode is None else SAFETY_MODE_NAMES.get(mode, f"UNKNOWN({mode})")
 
 
 class StateManager(Node):
@@ -120,15 +75,7 @@ class StateManager(Node):
         self.cbg = ReentrantCallbackGroup()
 
         self.cli_set_mode = ActionClient(self, SetMode, self.set_mode_action, callback_group=self.cbg)
-        self.cli_get_safety_mode = self.create_client(
-            GetSafetyMode, f"{dashboard_ns}/get_safety_mode", callback_group=self.cbg
-        )
-        self.cli_get_robot_mode = self.create_client(
-            GetRobotMode, f"{dashboard_ns}/get_robot_mode", callback_group=self.cbg
-        )
-        self.cli_program_running = self.create_client(
-            IsProgramRunning, f"{dashboard_ns}/program_running", callback_group=self.cbg
-        )
+        self.arm_state = ArmStateReader(self, dashboard_ns, io_status_ns, self.service_timeout, self.cbg)
         self.modes = ControllerModes(
             self, controller_manager, mode_names, mode_controllers, self.service_timeout, self.cbg
         )
@@ -138,10 +85,6 @@ class StateManager(Node):
         self.pub_robot_mode = self.create_publisher(RobotMode, f"{io_status_ns}/robot_mode", 1)
         self.pub_safety_mode = self.create_publisher(SafetyMode, f"{io_status_ns}/safety_mode", 1)
 
-        # ExternalControl status for the prepare pre-check and the bring-up verification.  The GPIOController publishes
-        # TRANSIENT_LOCAL and only on change, so the subscription is TRANSIENT_LOCAL too; otherwise the value stays None
-        # after an adapter restart until the program changes (pre-check and watcher blind).
-        self._program_sample = None
         self._goal = PendingGoal(
             {
                 GoalStatus.STATUS_SUCCEEDED: True,
@@ -149,10 +92,6 @@ class StateManager(Node):
                 GoalStatus.STATUS_CANCELED: False,
             },
             canceled_status=GoalStatus.STATUS_CANCELED,
-        )
-        latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
-        self.create_subscription(
-            Bool, f"{io_status_ns}/robot_program_running", self._on_program_running, latched, callback_group=self.cbg
         )
 
         # ---- Own services -------------------------------------------------
@@ -197,54 +136,15 @@ class StateManager(Node):
     def _on_feedback(self, feedback_msg):
         fb = feedback_msg.feedback
         self.get_logger().info(
-            f"SetMode feedback: robot_mode={_robot_mode_name(fb.current_robot_mode)} "
-            f"safety_mode={_safety_mode_name(fb.current_safety_mode)}"
-        )
-
-    def _on_program_running(self, msg: Bool):
-        self._program_sample = (time.monotonic(), bool(msg.data))
-
-    def _get_safety_mode(self):
-        response = self._query(self.cli_get_safety_mode, GetSafetyMode.Request())
-        return response.safety_mode.mode if response is not None else None
-
-    def _get_robot_mode(self):
-        response = self._query(self.cli_get_robot_mode, GetRobotMode.Request())
-        return response.robot_mode.mode if response is not None else None
-
-    def _query(self, client, request):
-        if not client.wait_for_service(timeout_sec=self.service_timeout):
-            return None
-        future = client.call_async(request)
-        if not wait_for_future(future, self.service_timeout):
-            return None
-        response = future.result()
-        return response if response.success else None
-
-    def _effective_program_running(self):
-        """Refresh change-only topic data through the dashboard after a short observation window."""
-        sample = self._program_sample
-        if sample is not None and 0 <= time.monotonic() - sample[0] <= 1.0:
-            return sample[1]
-        response = self._query(self.cli_program_running, IsProgramRunning.Request())
-        return bool(response.program_running) if response is not None else None
-
-    def _read_state(self):
-        """The triple every decision runs on: robot mode NAME, safety mode NAME, ExternalControl status.
-
-        Each element is ``None`` when it could not be read -- the dashboard did not answer, or the latched topic
-        never reached this late joiner.  ``readiness`` treats that as "not known", never as a fourth mode."""
-        return (
-            _robot_mode_name(self._get_robot_mode()),
-            _safety_mode_name(self._get_safety_mode()),
-            self._effective_program_running(),
+            f"SetMode feedback: robot_mode={robot_mode_name(fb.current_robot_mode)} "
+            f"safety_mode={safety_mode_name(fb.current_safety_mode)}"
         )
 
     def _already_ready(self):
         """Idempotence check for prepare: is the arm already in service
         (RUNNING + safety NORMAL/REDUCED + ExternalControl active), so that NO
         mode change and hence no robot_state_helper is needed? ─▶ bool."""
-        robot_mode, safety, prog = self._read_state()
+        robot_mode, safety, prog = self.arm_state.read()
         if None in (robot_mode, safety, prog):
             return None
         if is_ready(robot_mode, safety, prog):
@@ -261,7 +161,7 @@ class StateManager(Node):
 
     def _wait_if_protective_stop(self):
         """CB3: wait >=5 s after a protective stop before the robot_state_helper unlocks."""
-        safety = self._get_safety_mode()
+        safety = self.arm_state.safety_mode()
         if safety == SafetyMode.PROTECTIVE_STOP:
             self.get_logger().info(
                 f"protective stop detected ─▶ waiting {self.protective_stop_wait}s "
@@ -282,8 +182,8 @@ class StateManager(Node):
         topics. Without that, after a restart of this service (without a driver restart) the helper stays blind
         ("Robot mode is unknown") and rejects every goal, because it has missed the latched values and nobody
         republishes."""
-        robot_mode = self._get_robot_mode()
-        safety = self._get_safety_mode()
+        robot_mode = self.arm_state.robot_mode()
+        safety = self.arm_state.safety_mode()
         if robot_mode is None and safety is None:
             self.get_logger().warn(
                 "priming skipped: the dashboard supplies neither robot_mode nor "
@@ -308,10 +208,10 @@ class StateManager(Node):
         goal.stop_program = stop_program
         goal.play_program = play_program
         self.get_logger().info(
-            f"SetMode ─▶ target={_robot_mode_name(target)} stop_program={stop_program} play_program={play_program}"
+            f"SetMode ─▶ target={robot_mode_name(target)} stop_program={stop_program} play_program={play_program}"
         )
 
-        self._program_sample = None
+        self.arm_state.forget_program_sample()
         return self._goal.send(
             lambda: self.cli_set_mode.send_goal_async(goal, feedback_callback=self._on_feedback),
             wait_for_future,
@@ -334,7 +234,7 @@ class StateManager(Node):
         """Poll until settled or the verification budget expires."""
         deadline = time.monotonic() + max(0.0, timeout)
         while True:
-            state = self._read_state()
+            state = self.arm_state.read()
             verdict = classify_ready(*state)
             if verdict.settled or time.monotonic() >= deadline:
                 if None in state:
@@ -402,10 +302,10 @@ class StateManager(Node):
         do not act (the safe default)."""
         # Read the program status first and short-circuit on it: it is the cheaper of the two, and when it already
         # rules recovery out there is no reason to spend a second dashboard round trip on the robot mode.
-        prog = self._effective_program_running()
+        prog = self.arm_state.program_running()
         if prog is not False:
             return False  # already running, or the status is still unknown
-        return needs_recover(_robot_mode_name(self._get_robot_mode()), prog)
+        return needs_recover(robot_mode_name(self.arm_state.robot_mode()), prog)
 
     def _auto_recover_tick(self):
         # Is a prepare/recover already running (manual OR automatic)? ─▶ do not butt in.

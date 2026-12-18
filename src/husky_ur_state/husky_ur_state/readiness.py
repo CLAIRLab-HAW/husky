@@ -6,7 +6,7 @@ an arm.  Their input is always the triple robot mode, safety mode, ExternalContr
 decision below falls to the safe side.
 
 The modes arrive as NAMES (``"RUNNING"``), not as the ``ur_dashboard_msgs`` integers, so this module needs no ROS and
-the constants keep one source, the name tables in ``state_manager``.  A mode the tables do not know maps to
+the constants keep one source, the name tables in ``arm_state``.  A mode the tables do not know maps to
 ``"UNKNOWN(n)"`` and is in none of the tuples below, the correct answer for a value nobody recognizes.
 """
 

@@ -45,6 +45,7 @@ def module(monkeypatch):
         spec.loader.exec_module(loaded)
         return loaded
 
+    load("arm_state")
     load("controller_modes")
     return load("state_manager")
 
@@ -95,6 +96,7 @@ def arm(module, world):
     node._wait_if_protective_stop = Mock()
     node._verify_ready = Mock(return_value=SimpleNamespace(ok=True, detail="ready", retryable=False))
     node._set_mode = Mock(return_value=Result(Outcome.SUCCESS, "done"))
+    node.arm_state = Mock()
 
     modes = object.__new__(sys.modules["husky_ur_state.controller_modes"].ControllerModes)
     modes.log = Mock()
@@ -125,7 +127,7 @@ def _others(arm):
 
 # ---- the arm's own checks --------------------------------------------------------------------------------------
 def test_idempotent_prepare_requires_trajectory(arm, world):
-    arm._read_state = lambda: ("RUNNING", "NORMAL", True)
+    arm.arm_state.read.return_value = ("RUNNING", "NORMAL", True)
     world.active = set()
     assert arm.prepare()[0] and world.active == {"traj"}
     world.reachable = False
@@ -135,25 +137,27 @@ def test_idempotent_prepare_requires_trajectory(arm, world):
 
 
 def test_unknown_prepare_does_not_change_mode(arm):
-    arm._read_state = lambda: ("RUNNING", "NORMAL", None)
+    arm.arm_state.read.return_value = ("RUNNING", "NORMAL", None)
     arm._bringup = Mock()
     assert not arm.prepare()[0]
     arm._bringup.assert_not_called()
 
 
-def test_expired_program_sample_requires_dashboard(arm):
-    arm.cli_program_running = Mock()
-    arm._program_sample = (-100, True)
-    arm._query = Mock(return_value=None)
-    assert arm._effective_program_running() is None
-    arm._query.return_value = SimpleNamespace(program_running=False)
-    assert arm._effective_program_running() is False
-    arm._on_program_running(SimpleNamespace(data=True))
-    assert arm._effective_program_running() is True
+def test_expired_program_sample_requires_dashboard(module):
+    reader = sys.modules["husky_ur_state.arm_state"].ArmStateReader(Mock(), "dashboard", "io", 0, None)
+    reader._program_sample = (-100, True)
+    reader._query = Mock(return_value=None)
+    assert reader.program_running() is None
+    reader._query.return_value = SimpleNamespace(program_running=False)
+    assert reader.program_running() is False
+    reader._on_program_running(SimpleNamespace(data=True))
+    assert reader.program_running() is True
+    reader.forget_program_sample()
+    assert reader.program_running() is False, "after a SetMode the dashboard answers again"
 
 
 def test_unknown_at_verification_deadline_prevents_retry(arm):
-    arm._read_state = lambda: ("RUNNING", "NORMAL", None)
+    arm.arm_state.read.return_value = ("RUNNING", "NORMAL", None)
     assert not arm._verify_ready(0).retryable
 
 
