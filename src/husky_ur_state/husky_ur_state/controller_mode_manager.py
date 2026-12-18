@@ -144,18 +144,12 @@ class ControllerModeManager(Node):
         return True, f"Disabled: {', '.join(active)}"
 
     def hold(self):
-        """Refuse every later switch, then release the command controllers.
+        """Refuse every later mode switch; a release stays allowed, as it only deactivates.
 
-        ``success`` unless a switch is left unresolved: a definitive release failure still holds, so the power
-        transition that asked may go ahead without a switch racing it.
+        Run under the lock like any switch, so it succeeds only when no switch is running or unresolved.
         """
         self._held = True
-        ok, msg = self.release()
-        if ok:
-            return True, f"held; {msg}"
-        if self._pending_switch is not None and not self._pending_switch.done():
-            return False, f"held, release unresolved: {msg}"
-        return True, f"held; release failed: {msg}"
+        return True, "mode switches held"
 
     def unhold(self):
         self._held = False
@@ -175,7 +169,7 @@ class ControllerModeManager(Node):
                 pending, self._pending_switch = self._pending_switch, None
                 pending.result()
             if self._held and not holding:
-                response.success, response.message = False, "controllers held for a power transition"
+                response.success, response.message = False, "mode switches held for an arm transition"
                 return response
             ok, msg = fn()
             response.success, response.message = ok, msg
@@ -190,7 +184,7 @@ class ControllerModeManager(Node):
         return self._run_locked(lambda: self.set_mode(mode), response)
 
     def _srv_release(self, _request, response):
-        return self._run_locked(self.release, response)
+        return self._run_locked(self.release, response, holding=True)
 
     def _srv_hold(self, _request, response):
         return self._run_locked(self.hold, response, holding=True)
