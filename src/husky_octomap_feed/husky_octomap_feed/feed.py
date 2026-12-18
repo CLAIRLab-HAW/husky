@@ -10,6 +10,25 @@ from __future__ import annotations
 
 import numpy as np
 
+#: The depth encodings the feed reads, by their sensor_msgs name: the element type, little-endian.
+DEPTH_ENCODINGS = {"16uc1": np.dtype("<u2"), "mono16": np.dtype("<u2"), "32fc1": np.dtype("<f4")}
+
+
+def decode_depth(data: bytes, height: int, width: int, step: int, encoding: str, is_bigendian: bool) -> np.ndarray:
+    """A sensor_msgs/Image's payload ─▶ (height, width) array, honoring its row ``step`` and byte order.
+
+    :raises ValueError: on an unknown encoding, or a payload that does not hold ``height`` rows of ``step`` bytes.
+    """
+    dtype = DEPTH_ENCODINGS.get((encoding or "").lower())
+    if dtype is None:
+        raise ValueError(f"unknown depth encoding {encoding!r}")
+    if is_bigendian:
+        dtype = dtype.newbyteorder(">")
+    if height < 0 or width < 0 or step < width * dtype.itemsize or len(data) < height * step:
+        raise ValueError(f"depth {height}x{width}, step {step}, does not match the {len(data)} byte payload")
+    rows = np.frombuffer(data, dtype=np.uint8, count=height * step).reshape(height, step)
+    return rows[:, : width * dtype.itemsize].copy().view(dtype).astype(dtype.newbyteorder("="))
+
 
 def depth_to_cloud(
     depth: np.ndarray, K: np.ndarray, stride: int = 2, min_depth: float = 0.15, max_depth: float = 2.5
@@ -34,7 +53,7 @@ def depth_to_cloud(
     z, us, vs = z[ok], us[ok], vs[ok]
     fx, fy = float(K[0, 0]), float(K[1, 1])
     cx, cy = float(K[0, 2]), float(K[1, 2])
-    if fx <= 0.0 or fy <= 0.0:
+    if not np.all(np.isfinite((fx, fy, cx, cy))) or fx <= 0.0 or fy <= 0.0:
         return np.empty((0, 3), dtype=np.float32)
     return np.stack([(us - cx) / fx * z, (vs - cy) / fy * z, z], axis=1).astype(np.float32)
 

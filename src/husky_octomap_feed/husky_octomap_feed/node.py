@@ -13,13 +13,16 @@ from __future__ import annotations
 
 import numpy as np
 import rclpy
-from rcl_interfaces.msg import SetParametersResult
+from rcl_interfaces.msg import ParameterDescriptor, SetParametersResult
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from sensor_msgs.msg import CameraInfo, Image, PointCloud2, PointField
 
-from husky_octomap_feed.feed import depth_to_cloud
+from husky_octomap_feed.feed import decode_depth, depth_to_cloud
+
+#: Startup-only parameters: the subscriptions and the timer are built from them once.
+READ_ONLY = ParameterDescriptor(read_only=True)
 
 
 class OctomapFeed(Node):
@@ -27,13 +30,13 @@ class OctomapFeed(Node):
         super().__init__("octomap_feed")
         # The camera's absolute namespace names the three topics, or each is given itself: the node runs outside
         # the robot's namespace (octomap_feed.launch.py says why), so neither has a default.
-        ns = self.declare_parameter("camera_ns", "").value.rstrip("/")
+        ns = self.declare_parameter("camera_ns", "", READ_ONLY).value.rstrip("/")
         # Driver-registered aligned depth (robot.yaml align_depth.enable): in the realsense2_camera driver this is
         # '.../image', NOT '.../image_raw' (contract profile camera.depth).
         self.depth_topic = self._topic("depth_topic", ns, "aligned_depth_to_color/image")
         self.info_topic = self._topic("info_topic", ns, "aligned_depth_to_color/camera_info")
         self.cloud_topic = self._topic("cloud_topic", ns, "octomap_points")
-        self.rate_hz = float(self.declare_parameter("rate_hz", 5.0).value)
+        self.rate_hz = float(self.declare_parameter("rate_hz", 5.0, READ_ONLY).value)
         self.stride = int(self.declare_parameter("stride", 2).value)
         # Near clip 0.3 m, the D435's own near limit (robot.yaml depth_module.min_distance).  The RG6 fingers and a
         # carried payload sit closer than 0.35 m; as voxels they make the transport after a grasp unplannable, so if
@@ -66,16 +69,23 @@ class OctomapFeed(Node):
         )
 
     def _topic(self, parameter: str, ns: str, name: str) -> str:
-        topic = self.declare_parameter(parameter, f"{ns}/{name}" if ns else "").value
+        topic = self.declare_parameter(parameter, f"{ns}/{name}" if ns else "", READ_ONLY).value
         if not topic.startswith("/"):
             raise ValueError(f"{parameter} is unset: give camera_ns, the wrist camera's absolute namespace")
         return topic
 
     def _on_parameters(self, parameters: list) -> SetParametersResult:
+        """Apply what the timer reads each tick; the topics and the rate are read-only, fixed at startup."""
         for parameter in parameters:
             if parameter.name == "enabled":
                 self.enabled = bool(parameter.value)
                 self.get_logger().info(f"octomap_feed: {'on' if self.enabled else 'off'}")
+            elif parameter.name == "stride":
+                self.stride = int(parameter.value)
+            elif parameter.name == "min_depth":
+                self.min_depth = float(parameter.value)
+            elif parameter.name == "max_depth":
+                self.max_depth = float(parameter.value)
         return SetParametersResult(successful=True)
 
     def _on_depth(self, msg: Image) -> None:
@@ -91,24 +101,11 @@ class OctomapFeed(Node):
         stamp = (msg.header.stamp.sec, msg.header.stamp.nanosec)
         if stamp == self._published_stamp:
             return  # no new image since the last tick
-        enc = (msg.encoding or "").lower()
-        if enc in ("16uc1", "mono16"):
-            depth = np.frombuffer(msg.data, dtype=np.uint16)
-        elif enc == "32fc1":
-            depth = np.frombuffer(msg.data, dtype=np.float32)
-        else:
-            self.get_logger().warning(
-                f"unknown depth encoding {msg.encoding!r} -- frame dropped", throttle_duration_sec=10.0
-            )
-            return
         try:
-            depth = depth.reshape(msg.height, msg.width)
+            depth = decode_depth(bytes(msg.data), msg.height, msg.width, msg.step, msg.encoding, msg.is_bigendian)
         except ValueError as exc:
-            # Said, like an unknown encoding: a silently dropped frame looks like no frames arriving at all.
-            self.get_logger().warning(
-                f"depth {msg.height}x{msg.width} does not match the payload -- frame dropped: {exc}",
-                throttle_duration_sec=10.0,
-            )
+            # Said: a silently dropped frame looks like no frames arriving at all.
+            self.get_logger().warning(f"{exc} -- frame dropped", throttle_duration_sec=10.0)
             return
         pts = depth_to_cloud(depth, K, self.stride, self.min_depth, self.max_depth)
         if not len(pts):

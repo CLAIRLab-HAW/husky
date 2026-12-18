@@ -32,7 +32,8 @@ ros2 run husky_octomap_feed octomap_feed --ros-args -p camera_ns:=/a200_0553/sen
 python3 src/husky_octomap_feed/husky_octomap_feed/feed.py --selftest
 ```
 
-`ros2 param set /octomap_feed enabled false` stops the clouds; the panel's octomap switch does the same.
+`ros2 param set /octomap_feed enabled false` stops the clouds; the panel's octomap switch does the same. `stride`,
+`min_depth` and `max_depth` apply at the next frame; the topics and `rate_hz` are read-only, fixed at startup.
 
 ## Running Tests
 
