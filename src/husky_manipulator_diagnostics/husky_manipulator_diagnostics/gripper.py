@@ -164,6 +164,8 @@ def gripper_status(
     if verdict.level == OK and not verdict.inactive:
         if state["safety_failed"]:
             verdict = Verdict(ERROR, f"RG6 safety fault (device status {text(state['status'])})")
+        elif state["safety_failed"] is None:
+            verdict = Verdict(WARN, "the RG6 reports no safety state (safety_failed missing)")
         elif not measured:
             verdict = Verdict(WARN, f"the RG6 answers without a measurement (device status {text(state['status'])})")
         else:

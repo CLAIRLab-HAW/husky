@@ -25,6 +25,7 @@ import { Button } from "@patternfly/react-core/dist/esm/components/Button";
 import cockpit from 'cockpit';
 
 import * as ROSLIB from "../roslib";
+import { LEVEL_OK } from "../utils/severity";
 
 const _ = cockpit.gettext;
 
@@ -138,6 +139,9 @@ export const gripperGoalRequest = (shouldClose: boolean) => ({
 export interface GripperGuardState {
     connected: boolean;
     isInactive: boolean;
+    /* The Gripper status's level: only OK says the reading is fresh, measured and fault-free. */
+    level: number;
+    safetyFailed: boolean | null;
     percent: number | null;
     busy: boolean | null;
 }
@@ -158,6 +162,9 @@ export interface GripperGuardState {
 export const gripperBlockedReason = (state: GripperGuardState): string | null => {
     if (!state.connected) return _("Not connected to the robot.");
     if (state.isInactive) return _("The gripper is out of service.");
+    if (state.safetyFailed === true) return _("The gripper's safety fault is latched.");
+    if (state.safetyFailed === null) return _("No safety state is being reported.");
+    if (state.level !== LEVEL_OK) return _("The gripper's diagnosis is not OK.");
     if (state.percent === null) return _("No opening is being reported.");
     if (state.busy === true) return _("The gripper is still moving.");
     return null;
@@ -169,6 +176,8 @@ export const GripperControl = ({
     percent,
     busy,
     isInactive,
+    level,
+    safetyFailed,
 }: {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ros: any,
@@ -176,6 +185,8 @@ export const GripperControl = ({
     percent: number | null,
     busy: boolean | null,
     isInactive: boolean,
+    level: number,
+    safetyFailed: boolean | null,
 }) => {
     const [admin, setAdmin] = React.useState(false);
     const [pending, setPending] = React.useState(false);
@@ -203,6 +214,8 @@ export const GripperControl = ({
     const blockedReason = gripperBlockedReason({
         connected: Boolean(ros),
         isInactive,
+        level,
+        safetyFailed,
         percent,
         busy,
     });

@@ -72,6 +72,12 @@ def test_a_reply_is_not_a_measurement(fields, level):
     assert values["device_status"] == str(fields["status"]), "the raw status stays visible"
 
 
+def test_a_measurement_without_a_safety_state_is_not_ok():
+    state = parse_bridge_state('{"width_m": 0.045, "busy": false, "grip_detected": false, "status": 0}')
+    verdict, _ = _gripper(state)
+    assert verdict.level == WARN and "safety" in verdict.message
+
+
 def test_an_empty_bridge_state_is_valid_json_but_no_state():
     verdict, values = _gripper(parse_bridge_state("{}"))
     assert verdict.level == WARN and values["width_m"] == "unknown"

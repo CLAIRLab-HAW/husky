@@ -571,7 +571,7 @@ check(String(openGoal.goal_id.uuid) !== String(closeGoal.goal_id.uuid),
 
 const guard = (over: Partial<Parameters<typeof gripperBlockedReason>[0]> = {}) =>
     gripperBlockedReason({
-        connected: true, isInactive: false, percent: 80, busy: false, ...over,
+        connected: true, isInactive: false, level: 0, safetyFailed: false, percent: 80, busy: false, ...over,
     });
 
 check(guard() === null, "a connected, idle, in-service gripper may be commanded");
@@ -579,6 +579,14 @@ check(guard({connected: false}) === "Not connected to the robot.",
     "no connection blocks the command");
 check(guard({isInactive: true}) === "The gripper is out of service.",
     "an out-of-service gripper blocks the command");
+check(guard({safetyFailed: true}) === "The gripper's safety fault is latched.",
+    "a latched safety fault blocks the command, whatever the width reads");
+check(guard({safetyFailed: null}) === "No safety state is being reported.",
+    "an unreported safety state is no permission");
+check(guard({level: 2}) === "The gripper's diagnosis is not OK.",
+    "a stale bridge state (ERROR) blocks the command even while the voltages are fresh");
+check(guard({level: 3}) === "The gripper's diagnosis is not OK.", "a STALE status blocks the command");
+check(guard({level: 1}) === "The gripper's diagnosis is not OK.", "an unmeasured reply (WARN) blocks the command");
 check(guard({percent: null}) === "No opening is being reported.",
     "no measurement blocks the command -- without tool voltage the RG6 reports nothing");
 check(guard({busy: true}) === "The gripper is still moving.",
@@ -603,7 +611,7 @@ check(guard({connected: false, busy: true}) === "Not connected to the robot.",
 
 check(renderToStaticMarkup(React.createElement(GripperControl, {
     ros: {}, namespace: "/a200_0553", percent: 80, busy: false,
-    isInactive: false,
+    isInactive: false, level: 0, safetyFailed: false,
 })) === "", "without a granted admin permission the control renders nothing at all");
 
 

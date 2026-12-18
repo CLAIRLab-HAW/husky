@@ -482,6 +482,18 @@ msgstr "Keine Verbindung zum Roboter."
 msgid "The gripper is out of service."
 msgstr "Der Greifer ist außer Dienst."
 
+#: src/components/GripperControl.tsx:166
+msgid "The gripper's safety fault is latched."
+msgstr "Der Sicherheitsfehler des Greifers ist gesetzt."
+
+#: src/components/GripperControl.tsx:167
+msgid "No safety state is being reported."
+msgstr "Es wird kein Sicherheitszustand gemeldet."
+
+#: src/components/GripperControl.tsx:168
+msgid "The gripper's diagnosis is not OK."
+msgstr "Die Diagnose des Greifers ist nicht OK."
+
 #: src/components/GripperControl.tsx:159
 msgid "No opening is being reported."
 msgstr "Es wird keine Öffnungsweite gemeldet."

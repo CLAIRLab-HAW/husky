@@ -348,6 +348,8 @@ const GripperCard = ({
                                 percent={percent}
                                 busy={busy}
                                 isInactive={isInactive}
+                                level={level}
+                                safetyFailed={safetyFailed}
                             />
                         )}
                     </div>
