@@ -59,3 +59,20 @@ def test_the_learned_bias_is_capped():
     state = gb.GyroBias()
     _stand(state, 10 * gb.TAU_S, rate=(0.3, 0.0, 0.0))  # a base turned by hand while its wheels stand
     assert state.bias[0] == pytest.approx(gb.MAX_BIAS_RAD_S)
+
+
+def test_a_gap_in_the_wheel_reports_restarts_the_standstill():
+    state = gb.GyroBias()
+    state.wheels(0.0, 0.0, 0.0)
+    state.wheels(20.0, 0.0, 0.0)
+    assert not state.at_rest(20.0), "nothing says the base stood through the 20 s gap"
+    _ = [state.wheels(20.0 + 0.1 * k, 0.0, 0.0) for k in range(1, 11)]
+    assert state.at_rest(21.0)
+
+
+def test_time_running_backward_says_nothing_about_standstill():
+    state = gb.GyroBias()
+    _stand(state, 2.0, t0=10.0)
+    assert not state.at_rest(1.0)
+    state.wheels(1.0, 0.0, 0.0)
+    assert not state.at_rest(1.0), "the step back restarts the standstill"

@@ -40,10 +40,14 @@ class GyroBias:
     last_gyro_stamp: float | None = None
 
     def wheels(self, stamp: float, linear: float, angular: float) -> None:
-        """One wheel odometry report: when standstill began, or that the base moves."""
+        """One wheel odometry report: when standstill began, or that the base moves.
+
+        Standstill counts only as long as the reports are continuous: a gap or a step back in time restarts it.
+        """
+        continuous = self.wheel_stamp is not None and 0.0 <= stamp - self.wheel_stamp < WHEEL_STALE_S
         self.wheel_stamp = stamp
         if abs(linear) < STILL_LINEAR_M_S and abs(angular) < STILL_ANGULAR_RAD_S:
-            if self.still_since is None:
+            if self.still_since is None or not continuous:
                 self.still_since = stamp
         else:
             self.still_since = None
@@ -53,7 +57,7 @@ class GyroBias:
         return (
             self.still_since is not None
             and self.wheel_stamp is not None
-            and stamp - self.wheel_stamp < WHEEL_STALE_S
+            and 0.0 <= stamp - self.wheel_stamp < WHEEL_STALE_S
             and stamp - self.still_since >= STILL_S
         )
 
