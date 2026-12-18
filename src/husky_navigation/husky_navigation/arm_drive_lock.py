@@ -68,10 +68,18 @@ class ArmDriveLock:
             raise ValueError(f"drive poses with nonfinite joint angles: {bad}")
 
     def joints(self, stamp: float, names: Sequence[str], values: Sequence[float]) -> None:
-        """One joint state: the arm's joints among ``names``."""
+        """One joint state: the arm's joints among ``names``.
+
+        A sample no newer than a joint's last one is a late delivery and leaves that joint alone.  One older by more
+        than ``JOINT_STALE_S`` is a clock reset: every joint starts over from it.
+        """
         wanted = {joint for pose in self.poses.values() for joint in pose}
+        if isfinite(stamp) and any(stamp < last - JOINT_STALE_S for last in self._stamps_s.values()):
+            self.positions.clear()
+            self._stamps_s.clear()
+            self.stamp = None
         for index, name in enumerate(names):
-            if name not in wanted:
+            if name not in wanted or (isfinite(stamp) and stamp <= self._stamps_s.get(name, float("-inf"))):
                 continue
             try:
                 value = float(values[index])
@@ -83,7 +91,7 @@ class ArmDriveLock:
                 continue
             self.positions[name] = value
             self._stamps_s[name] = stamp
-            self.stamp = stamp
+            self.stamp = stamp if self.stamp is None else max(self.stamp, stamp)
 
     def verdict(self, now: float) -> tuple[bool, str]:
         """``(locked, why)``: unlocked in a drive pose, locked out of one or without fresh joint states."""

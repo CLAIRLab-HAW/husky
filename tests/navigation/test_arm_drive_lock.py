@@ -140,3 +140,31 @@ def test_a_measurement_delivered_late_locks():
     forward = POSES["forward"]
     lock.joints(10.0, list(forward), list(forward.values()))
     assert lock.verdict(10.0 + adl.JOINT_STALE_S + 0.1)[0]
+
+
+def test_a_late_measurement_does_not_overwrite_a_newer_one():
+    forward = POSES["forward"]
+    out = {j: v + 1.0 for j, v in forward.items()}
+    lock = adl.ArmDriveLock(POSES)
+    lock.joints(5.2, list(out), list(out.values()))
+    lock.joints(5.0, list(forward), list(forward.values()))  # measured earlier, delivered later
+    assert lock.verdict(5.3)[0]
+
+
+def test_a_clock_reset_starts_every_joint_over():
+    forward = POSES["forward"]
+    out = {j: v + 1.0 for j, v in forward.items()}
+    lock = adl.ArmDriveLock(POSES)
+    lock.joints(100.0, list(out), list(out.values()))
+    lock.joints(1.0, list(forward), list(forward.values()))
+    assert lock.verdict(1.1) == (False, "arm in forward")
+
+
+def test_a_partial_late_message_keeps_the_newer_joints():
+    forward = POSES["forward"]
+    names = list(forward)
+    lock = adl.ArmDriveLock(POSES)
+    lock.joints(5.2, names, [v + 1.0 for v in forward.values()])
+    lock.joints(5.3, names[1:], list(forward.values())[1:])
+    lock.joints(5.1, names[:1], [forward[names[0]]])  # late: must not put the first joint back in the pose
+    assert lock.verdict(5.35)[0]
