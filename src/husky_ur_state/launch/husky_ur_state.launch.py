@@ -5,7 +5,7 @@ Clearpath's headless setup brings no dashboard_client, so this launch starts one
 robot_state_helper does the mode and safety recovery and runs in the manipulators namespace, so its relative clients
 and the *_mode topics resolve; ur_state_manager is the adapter that keeps the Trigger API.  What each node needs is in
 the package README, section "Prerequisites".  The defaults fit the UR5 (CB3) on the a200 (headless_mode, manipulators
-namespace); every one is a launch argument.
+namespace); every one is a launch argument, and ``robot_ip`` is required.
 """
 
 from launch import LaunchDescription
@@ -22,7 +22,6 @@ from husky_launch import respawn, use_respawn_argument
 #: Clearpath's namespace for the arms, under the robot's: every node here runs in it, so the helper's relative clients
 #: (dashboard_client/*, io_and_status_controller/*) resolve.
 MANIPULATORS = "manipulators"
-ROBOT_IP = "192.168.131.40"
 
 
 def generate_launch_description():
@@ -62,8 +61,7 @@ def generate_launch_description():
             ),
             DeclareLaunchArgument(
                 "robot_ip",
-                default_value=ROBOT_IP,
-                description="IP of the UR control box (dashboard server, port 29999).",
+                description="IP of the UR control box, robot.yaml's manipulators.arms[0].robot_ip.",
             ),
             DeclareLaunchArgument(
                 "load_arm_controllers",

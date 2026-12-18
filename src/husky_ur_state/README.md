@@ -200,7 +200,7 @@ The complete safety handling now lives in `robot_state_helper` (called from
 
 | Parameter | Default (launch) | Meaning |
 |---|---|---|
-| `robot_ip` | `192.168.131.40` | UR control box (primary interface port 30001). |
+| `robot_ip` | required | UR control box (primary interface port 30001), `robot.yaml`'s `manipulators.arms[0].robot_ip`. |
 | `headless_mode` | `true` | `true` → ExternalControl via `resend_robot_program`, otherwise `play`. |
 
 ## Installation
@@ -218,18 +218,19 @@ source install/setup.bash
 
 > On the a200 the `husky/setup` installer optionally does this automatically:
 > it builds this package and installs `clearpath-custom-ur-state-manager.service` (starts the
-> manager at boot, `start_dashboard_client:=false`, since the `dashboard_client`
+> manager at boot with `robot.yaml`'s `robot_ip`, `start_dashboard_client:=false`, since the `dashboard_client`
 > runs via `clearpath-custom-ur-dashboard.service`).
 
 ## Usage
 
 ```bash
 # starts dashboard_client + robot_state_helper + ur_state_manager (adapter)
-# robot_ip 192.168.131.40, headless_mode:=true
-ros2 launch husky_ur_state husky_ur_state.launch.py namespace:=a200_0553
+# headless_mode:=true; robot_ip is robot.yaml's
+ros2 launch husky_ur_state husky_ur_state.launch.py namespace:=a200_0553 robot_ip:=192.168.131.40
 
 # if the dashboard_client is already running elsewhere:
-ros2 launch husky_ur_state husky_ur_state.launch.py namespace:=a200_0553 start_dashboard_client:=false
+ros2 launch husky_ur_state husky_ur_state.launch.py namespace:=a200_0553 robot_ip:=192.168.131.40 \
+    start_dashboard_client:=false
 
 # or just the adapter directly (requires robot_state_helper to already be running):
 ros2 run husky_ur_state state_manager --ros-args -r __ns:=/a200_0553/manipulators
