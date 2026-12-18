@@ -96,7 +96,7 @@ const PINNED: Record<string, string[]> = {
     armControllers: [],
     gripper: ["width_mm", "stroke_mm", "width_percent", "grip_detected", "busy",
         "tool_output_voltage_v", "signal_valid", "safety_failed",
-        "last_command", "force_raw_v"],
+        "last_command", "ai3_v"],
 };
 
 for (const [status, keys] of Object.entries(PINNED)) {

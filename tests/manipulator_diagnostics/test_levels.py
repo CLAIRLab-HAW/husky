@@ -132,7 +132,7 @@ def test_the_measured_cases():
 
     assert "open" in gripper_summary(0.159, False, False, 0.160)
     assert "closed" in gripper_summary(0.0, False, False, 0.160)
-    assert "grasped" in gripper_summary(0.042, True, False, 0.160)
+    assert "holding" in gripper_summary(0.042, True, False, 0.160)
     assert "moving" in gripper_summary(0.042, False, True, 0.160)
     assert gripper_summary(None, False, False, 0.160) == "width unknown"
 
@@ -223,7 +223,7 @@ def test_without_a_known_robot_mode_a_dead_gripper_points_at_the_urcap():
     ("width_m", "grip_detected", "busy", "stroke_m", "summary"),
     [
         (0.08, False, False, 0.160, "part open, 80mm (50%)"),
-        (0.042, True, True, 0.160, "moving, 42mm (26%)"),  # busy beats grasped
+        (0.042, True, True, 0.160, "moving, 42mm (26%)"),  # busy beats holding
         (0.152, False, False, 0.160, "open, 152mm (95%)"),
         (0.02, False, False, 0.160, "closed, 20mm (12%)"),
         (0.05, False, False, 0.0, "open, 50mm (0%)"),  # no stroke: nothing to divide by, every width is all of it

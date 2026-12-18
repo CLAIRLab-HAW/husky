@@ -157,7 +157,7 @@ export interface GripperGuardState {
  */
 export const gripperBlockedReason = (state: GripperGuardState): string | null => {
     if (!state.connected) return _("Not connected to the robot.");
-    if (state.isInactive) return _("The end effector is out of service.");
+    if (state.isInactive) return _("The gripper is out of service.");
     if (state.percent === null) return _("No opening is being reported.");
     if (state.busy === true) return _("The gripper is still moving.");
     return null;

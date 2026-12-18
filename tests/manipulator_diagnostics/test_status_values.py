@@ -120,14 +120,14 @@ def test_the_controller_values_list_every_state_and_the_optional_active_ones():
 
 def test_a_powered_gripper_shows_the_bridge_state_and_the_summary():
     verdict, values = gripper_status(HOLDING, 0.05, TIMEOUT_S, 10.0, 1.334, 24.0, 7, STROKE_M, DEAD_V, tool_age=0.05)
-    assert (verdict.level, verdict.message) == (OK, "grasped, 103mm (64%)")
+    assert (verdict.level, verdict.message) == (OK, "holding, 103mm (64%)")
     assert values == {
         "width_m": "0.1032",
         "width_mm": "103.2",
         "width_percent": "64",
         "stroke_mm": "160",
-        "width_raw_v": "10.000",
-        "force_raw_v": "1.334",
+        "ai2_v": "10.000",
+        "ai3_v": "1.334",
         "signal_valid": "true",
         "dead_input_threshold_v": "0.20",
         "grip_detected": "true",
@@ -151,7 +151,7 @@ def test_without_a_tool_signal_the_bridge_state_is_not_trusted():
 def test_before_the_first_bridge_state_only_the_age_and_ai2_show():
     verdict, values = gripper_status(None, None, TIMEOUT_S, None, None, None, None, STROKE_M, DEAD_V, tool_age=None)
     assert verdict.level == ERROR
-    assert values == {"state_age_s": "never", "width_raw_v": "unknown"}
+    assert values == {"state_age_s": "never", "ai2_v": "unknown"}
 
 
 def test_a_switched_off_arm_leaves_the_gripper_grey_with_its_values():

@@ -66,7 +66,7 @@ def bridge_measured(state):
     return status is not None and status >= 0 and width_m is not None and lo_m <= width_m <= hi_m
 
 
-def gripper_signal_valid(width_raw, force_raw, dead_threshold):
+def gripper_signal_valid(ai2_v, ai3_v, dead_threshold):
     """Does the RG6 deliver a valid tool signal at all? ─▶ bool.
 
     The probe is the voltage against ``dead_input_threshold`` (0.2 V): with no 24 V tool supply present, AI2 (width) and
@@ -76,12 +76,12 @@ def gripper_signal_valid(width_raw, force_raw, dead_threshold):
     when nothing is powered at the tool connector.  It knows what it commanded last -- AI2/AI3 know what the hardware
     does.
     """
-    if width_raw is None or force_raw is None:
+    if ai2_v is None or ai3_v is None:
         return False
-    return width_raw >= dead_threshold or force_raw >= dead_threshold
+    return ai2_v >= dead_threshold or ai3_v >= dead_threshold
 
 
-def gripper_level(state_age, timeout, signal_valid, robot_mode, width_raw, dead_threshold):
+def gripper_level(state_age, timeout, signal_valid, robot_mode, ai2_v, dead_threshold):
     """Evaluation of the RG6 state ─▶ Verdict.
 
     The RG6 hangs off the UR tool connector: without a powered arm it cannot have any supply at all.  That is then not a
@@ -98,7 +98,7 @@ def gripper_level(state_age, timeout, signal_valid, robot_mode, width_raw, dead_
         )
 
     if not signal_valid:
-        raw = "n/a" if width_raw is None else f"{width_raw:.2f} V"
+        raw = "n/a" if ai2_v is None else f"{ai2_v:.2f} V"
         if arm_is_off(robot_mode):
             return inactive(f"arm switched off - gripper without supply (tool signal {raw})")
         if arm_is_powered(robot_mode) is False:
@@ -119,7 +119,7 @@ def gripper_level(state_age, timeout, signal_valid, robot_mode, width_raw, dead_
 
 
 def gripper_summary(width_m, grip_detected, busy, stroke_m):
-    """Short text for the OK message: 'open, 158mm (99%)' / 'grasped, 42mm'."""
+    """Short text for the OK message: 'open, 158mm (99%)' / 'holding, 42mm'."""
     if width_m is None:
         return "width unknown"
     mm = width_m * 1000.0
@@ -127,7 +127,7 @@ def gripper_summary(width_m, grip_detected, busy, stroke_m):
     if busy:
         state = "moving"
     elif grip_detected:
-        state = "grasped"
+        state = "holding"
     elif width_m >= 0.95 * stroke_m:
         state = "open"
     elif width_m <= 0.02:
@@ -138,7 +138,7 @@ def gripper_summary(width_m, grip_detected, busy, stroke_m):
 
 
 def gripper_status(
-    state, state_age, timeout, width_raw, force_raw, tool_voltage, robot_mode, stroke_m, dead_threshold, *, tool_age
+    state, state_age, timeout, ai2_v, ai3_v, tool_voltage, robot_mode, stroke_m, dead_threshold, *, tool_age
 ):
     """The Gripper status ─▶ (Verdict, values).
 
@@ -147,17 +147,17 @@ def gripper_status(
     tool connector at all; merging them would make the AI2 curve, mis-calibrated by up to 17 mm (R19), a width source.
 
     :param state: the last :func:`parse_bridge_state` result, or None before the first.
-    :param width_raw: AI2 [V], None without ``tool_data``; ``force_raw`` is AI3, ``tool_voltage`` the measured supply.
+    :param ai2_v: AI2 [V], None without ``tool_data``; ``ai3_v`` is AI3, ``tool_voltage`` the measured supply.
     :param tool_age: the age of that ``tool_data`` sample [s], None before the first; older than ``timeout``, the
         voltages count as absent.
     """
     if tool_age is None or not 0.0 <= tool_age <= timeout:
-        width_raw = force_raw = tool_voltage = None
+        ai2_v = ai3_v = tool_voltage = None
     # Validity rests on the analog signal alone: it is the only HARDWARE feedback about the tool supply.
-    valid = gripper_signal_valid(width_raw, force_raw, dead_threshold)
-    verdict = gripper_level(state_age, timeout, valid, robot_mode, width_raw, dead_threshold)
+    valid = gripper_signal_valid(ai2_v, ai3_v, dead_threshold)
+    verdict = gripper_level(state_age, timeout, valid, robot_mode, ai2_v, dead_threshold)
     if state is None:
-        return verdict, {"state_age_s": age_text(state_age), "width_raw_v": number(width_raw, ".3f")}
+        return verdict, {"state_age_s": age_text(state_age), "ai2_v": number(ai2_v, ".3f")}
 
     measured = valid and bridge_measured(state)
     width = state["width_m"] if measured else None
@@ -174,8 +174,8 @@ def gripper_status(
         "width_percent": number(None if width is None or stroke_m <= 0.0 else 100.0 * width / stroke_m, ".0f"),
         "stroke_mm": f"{stroke_m * 1000.0:.0f}",
         # The raw values are the diagnosis itself, and a cross-check because they do NOT share the width's source.
-        "width_raw_v": number(width_raw, ".3f"),
-        "force_raw_v": number(force_raw, ".3f"),
+        "ai2_v": number(ai2_v, ".3f"),
+        "ai3_v": number(ai3_v, ".3f"),
         "signal_valid": flag(valid),
         "dead_input_threshold_v": f"{dead_threshold:.2f}",
         # Without tool voltage the device reports nothing trustworthy either.

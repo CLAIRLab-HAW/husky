@@ -66,7 +66,7 @@
   margin-block-start: 0 !important;
 }
 
-/* Manipulator panel (arm + end effector) */
+/* Manipulator panel (arm + gripper) */
 
 /*
  * Title and subtitle belong together and stay tight; the readings below are a
@@ -91,7 +91,7 @@
 }
 
 /*
- * End effector drawing.
+ * Gripper drawing.
  *
  * Ink only -- no status color anywhere in here. Color on this page means
  * severity, and an opening width is a measurement, not a severity. The whole
@@ -230,7 +230,7 @@
  * size comes out as 83px -- enough for "Safety mode" but not for the German
  * "Sicherheitsmodus", which wrapped onto a second line while the value column
  * next to it sat on 584px of unused space. A fixed width rather than
- * max-content so the labels of the arm and the end effector line up with each
+ * max-content so the labels of the arm and the gripper line up with each
  * other instead of each card finding its own.
  */
 .state-card .pf-v6-c-description-list {
@@ -461,7 +461,7 @@ button.timeline-slot {
   }
 }
 
-/* End effector control ---------------------------------------------------- */
+/* Gripper control --------------------------------------------------------- */
 
 .rg6-control {
   margin-block-end: var(--pf-t--global--spacer--md);
@@ -484,7 +484,7 @@ button.timeline-slot {
   text-align: start;
 }
 
-/* End effector: readings beside the drawing ------------------------------- */
+/* Gripper: readings beside the drawing ------------------------------------ */
 
 .rg6-layout {
   display: flex;

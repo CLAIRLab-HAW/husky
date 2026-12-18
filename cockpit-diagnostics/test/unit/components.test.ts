@@ -577,8 +577,8 @@ const guard = (over: Partial<Parameters<typeof gripperBlockedReason>[0]> = {}) =
 check(guard() === null, "a connected, idle, in-service gripper may be commanded");
 check(guard({connected: false}) === "Not connected to the robot.",
     "no connection blocks the command");
-check(guard({isInactive: true}) === "The end effector is out of service.",
-    "an out-of-service end effector blocks the command");
+check(guard({isInactive: true}) === "The gripper is out of service.",
+    "an out-of-service gripper blocks the command");
 check(guard({percent: null}) === "No opening is being reported.",
     "no measurement blocks the command -- without tool voltage the RG6 reports nothing");
 check(guard({busy: true}) === "The gripper is still moving.",

@@ -25,7 +25,7 @@ import cockpit from 'cockpit';
 const _ = cockpit.gettext;
 
 /*
- * The end effector, drawn at the opening it actually reports.
+ * The gripper, drawn at the opening it actually reports.
  *
  * What is exact and what is not, because the difference matters when someone
  * later reads a distance off this picture:

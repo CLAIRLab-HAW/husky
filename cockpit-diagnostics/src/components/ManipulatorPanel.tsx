@@ -56,7 +56,7 @@ import { severityLabel } from "./SeverityIcon";
 const _ = cockpit.gettext;
 
 /*
- * Dedicated view for the arm and the end effector.
+ * Dedicated view for the arm and the gripper.
  *
  * The generic tree below already contains these statuses, but reading a joint
  * pose or a gripper opening out of a collapsed tree of key/value pairs is
@@ -278,14 +278,14 @@ const GripperCard = ({
      * equivalent on the Tool-DO path, where the old "Force preset" line sat.
      */
     const safetyFailed = boolOf(gripper, "safety_failed");
-    const forceRaw = numberOf(gripper, "force_raw_v");
+    const forceRaw = numberOf(gripper, "ai3_v");
     const level = worstLevel([gripper]);
     const isInactive = level === LEVEL_INACTIVE;
 
     return (
         <div className={`state-card state-card-${variantForLevel(level)}`}>
             <h3 className="state-card-title">
-                {_("End effector")}
+                {_("Gripper")}
                 {/*
                   * No visible state marker here: the card's left stripe is the
                   * one carrier, per the rule that a surface encodes its state

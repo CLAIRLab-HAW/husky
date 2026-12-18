@@ -23,7 +23,7 @@ import { DiagnosticsEntry } from "../interfaces";
 import { DISPLAY_KEY, LEVEL_ERROR, LEVEL_NONE, LEVEL_STALE, LEVEL_WARN } from "./severity";
 
 /*
- * Manipulator (arm + end effector) view over the aggregated diagnostics.
+ * Manipulator (arm + gripper) view over the aggregated diagnostics.
  *
  * The data comes from the `manipulator_diagnostics` node, which translates the
  * UR driver's `ur_dashboard_msgs` and the `rg6_msgs/GripperState` into

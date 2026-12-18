@@ -273,8 +273,8 @@ msgid "Effort"
 msgstr "Moment"
 
 #: src/components/ManipulatorPanel.tsx:289
-msgid "End effector"
-msgstr "Endeffektor"
+msgid "Gripper"
+msgstr "Greifer"
 
 #: src/components/ManipulatorPanel.tsx:294
 msgid "OnRobot RG6"
@@ -479,8 +479,8 @@ msgid "Not connected to the robot."
 msgstr "Keine Verbindung zum Roboter."
 
 #: src/components/GripperControl.tsx:158
-msgid "The end effector is out of service."
-msgstr "Der Endeffektor ist außer Dienst."
+msgid "The gripper is out of service."
+msgstr "Der Greifer ist außer Dienst."
 
 #: src/components/GripperControl.tsx:159
 msgid "No opening is being reported."
