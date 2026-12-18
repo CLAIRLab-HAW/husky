@@ -12,7 +12,8 @@ Inside the container (``namespace`` is robot.yaml's system.ros2.namespace; witho
 """
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction, RegisterEventHandler
+from launch.event_handlers import OnShutdown
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import ComposableNodeContainer, Node
@@ -22,13 +23,11 @@ from husky_launch import respawn, use_respawn_argument
 from husky_lidar import SELF_FILTER_LAUNCH_PATH, blickfeld_qb2, models, rslidar, wiring
 
 
-def _rslidar(model: models.LidarModel, pcap: str | None, namespace: str) -> Node:
+def _rslidar(model: models.LidarModel, pcap: str | None, namespace: str) -> list:
     # rslidar_sdk knows no way to override individual keys -- it reads exactly one file.  The resolved version is
-    # therefore produced here, from the SAME template the robot uses as well.
-    resolved = rslidar.write_resolved(
-        f"/tmp/rslidar_{model.name}_resolved.yaml", model, namespace=namespace, pcap_path=pcap
-    )
-    return Node(
+    # therefore produced here, from the SAME template the robot uses as well; it lives as long as this launch.
+    resolved = rslidar.write_resolved(model, namespace=namespace, pcap_path=pcap)
+    driver = Node(
         package="rslidar_sdk",
         executable="rslidar_sdk_node",
         name="rslidar_sdk_node",
@@ -38,29 +37,32 @@ def _rslidar(model: models.LidarModel, pcap: str | None, namespace: str) -> Node
         **respawn(),
         output="screen",
     )
+    return [driver, RegisterEventHandler(OnShutdown(on_shutdown=lambda *_: resolved.unlink(missing_ok=True)))]
 
 
-def _blickfeld_qb2(model: models.LidarModel, pcap: str | None, namespace: str) -> Node:
+def _blickfeld_qb2(model: models.LidarModel, pcap: str | None, namespace: str) -> list:
     if pcap:
         raise ValueError(f"{model.name}'s driver replays no recording ({pcap}); play a rosbag of its topic instead")
     # A component and nothing else: the driver ships no executable of its own, its launch loads it into a container.
-    return ComposableNodeContainer(
-        name="blickfeld_qb2_container",
-        namespace=namespace,
-        package="rclcpp_components",
-        executable="component_container",
-        composable_node_descriptions=[
-            ComposableNode(
-                package=blickfeld_qb2.PACKAGE,
-                plugin=blickfeld_qb2.PLUGIN,
-                name="blickfeld_qb2_driver",
-                namespace=namespace,
-                parameters=[blickfeld_qb2.parameters(model, namespace)],
-            )
-        ],
-        **respawn(),
-        output="screen",
-    )
+    return [
+        ComposableNodeContainer(
+            name="blickfeld_qb2_container",
+            namespace=namespace,
+            package="rclcpp_components",
+            executable="component_container",
+            composable_node_descriptions=[
+                ComposableNode(
+                    package=blickfeld_qb2.PACKAGE,
+                    plugin=blickfeld_qb2.PLUGIN,
+                    name="blickfeld_qb2_driver",
+                    namespace=namespace,
+                    parameters=[blickfeld_qb2.parameters(model, namespace)],
+                )
+            ],
+            **respawn(),
+            output="screen",
+        )
+    ]
 
 
 #: The launch's half of husky_lidar.models.DRIVERS: how each driver is started.
@@ -72,7 +74,7 @@ def _setup(context, *args, **kwargs):
     pcap = LaunchConfiguration("pcap").perform(context) or None
     namespace = LaunchConfiguration("namespace").perform(context).strip("/")
     return [
-        DRIVERS[model.driver](model, pcap, namespace),
+        *DRIVERS[model.driver](model, pcap, namespace),
         # The points without the robot's own body (the arch beside the sensor, the arm reaching out): what navigation's
         # scan and costmaps read.
         IncludeLaunchDescription(

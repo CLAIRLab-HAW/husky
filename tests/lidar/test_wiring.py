@@ -35,10 +35,6 @@ def test_the_filtered_points_sit_beside_the_raw_ones():
     assert wiring.filtered_points_topic() == wiring.points_topic() + "_filtered"
 
 
-def test_the_driver_template_uses_the_wired_frame():
-    assert _template()["lidar"][0]["ros"]["ros_frame_id"] == wiring.LIDAR_FRAME
-
-
 def test_tf_is_remapped_into_the_namespace():
     assert ("/tf", "tf") in wiring.TF_REMAPS
     assert ("/tf_static", "tf_static") in wiring.TF_REMAPS

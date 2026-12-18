@@ -26,6 +26,5 @@ lidar:
       wait_for_difop: true      # without DIFOP the factory calibration is missing
       dense_points: false
       ts_first_point: false
-    ros:
-      ros_frame_id: lidar3d_0_laser
-      # ros_send_point_cloud_topic is render()'s: husky_lidar.wiring's points topic under the robot's namespace.
+    # ros: ros_frame_id and ros_send_point_cloud_topic are render()'s, from husky_lidar.wiring.
+    ros: {}

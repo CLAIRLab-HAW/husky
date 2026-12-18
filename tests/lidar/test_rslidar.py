@@ -82,7 +82,7 @@ def test_the_frame_stays_canonical_on_both_paths(template):
         rc.render(copy.deepcopy(template), models.RS16, namespace=NS),
         rc.render(copy.deepcopy(template), models.RS16, namespace=NS, pcap_path="/data/x.pcap"),
     ):
-        assert out["lidar"][0]["ros"]["ros_frame_id"] == "lidar3d_0_laser"
+        assert out["lidar"][0]["ros"]["ros_frame_id"] == wiring.LIDAR_FRAME == "lidar3d_0_laser"
 
 
 def test_a_template_without_lidar_section_is_refused():
@@ -95,10 +95,31 @@ def test_a_template_without_common_section_is_refused():
         rc.render({"lidar": [{}]}, models.RS16, namespace=NS)
 
 
-def test_write_resolved_produces_loadable_yaml(tmp_path):
-    out = rc.write_resolved(tmp_path / "resolved.yaml", models.RS16, namespace=NS, pcap_path="/data/rs16_labor.pcap")
-    loaded = yaml.safe_load(out.read_text(encoding="utf-8"))
+def test_write_resolved_produces_loadable_yaml():
+    out = rc.write_resolved(models.RS16, namespace=NS, pcap_path="/data/rs16_labor.pcap")
+    try:
+        loaded = yaml.safe_load(out.read_text(encoding="utf-8"))
+    finally:
+        out.unlink()
     assert loaded["common"]["msg_source"] == rc.MSG_SOURCE_PCAP
+
+
+def test_two_launches_of_one_model_keep_their_own_files():
+    """Same model, different namespace and recording: neither may overwrite the other's configuration."""
+    first = rc.write_resolved(models.RS16, namespace="robot_a")
+    second = rc.write_resolved(models.RS16, namespace="robot_b", pcap_path="/data/x.pcap")
+    try:
+        assert first != second
+        topics = [yaml.safe_load(p.read_text(encoding="utf-8"))["lidar"][0]["ros"] for p in (first, second)]
+        assert [t["ros_send_point_cloud_topic"].split("/")[1] for t in topics] == ["robot_a", "robot_b"]
+    finally:
+        first.unlink()
+        second.unlink()
+
+
+def test_the_template_leaves_the_frame_to_the_wiring():
+    template = yaml.safe_load(rc.TEMPLATE_PATH.read_text(encoding="utf-8"))
+    assert "ros_frame_id" not in template["lidar"][0]["ros"]
 
 
 def test_the_points_topic_is_rendered_under_the_namespace():

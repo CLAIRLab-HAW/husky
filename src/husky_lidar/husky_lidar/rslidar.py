@@ -10,6 +10,8 @@ ROS-free and therefore testable on the Mac.
 
 from __future__ import annotations
 
+import os
+import tempfile
 from pathlib import Path
 
 import yaml
@@ -54,6 +56,7 @@ def render(template: dict, model: LidarModel, *, namespace: str, pcap_path: str 
     driver = template["lidar"][0].setdefault("driver", {})
     driver["lidar_type"] = model.device_type
     ros = template["lidar"][0].setdefault("ros", {})
+    ros["ros_frame_id"] = wiring.LIDAR_FRAME
     ros["ros_send_point_cloud_topic"] = wiring.in_namespace(namespace, wiring.points_topic())
 
     if pcap_path is None:
@@ -69,11 +72,15 @@ def render(template: dict, model: LidarModel, *, namespace: str, pcap_path: str 
     return template
 
 
-def write_resolved(out_path: str | Path, model: LidarModel, *, namespace: str, pcap_path: str | None = None) -> Path:
-    """Renders the template for ``model`` and writes it -- the path goes to ``config_path``."""
+def write_resolved(model: LidarModel, *, namespace: str, pcap_path: str | None = None) -> Path:
+    """Renders the template for ``model`` into a file of its own -- the path goes to ``config_path``.
+
+    One file per call, never a shared name: two launches with different namespaces or recordings would otherwise
+    overwrite each other's configuration, and a respawned driver would read the other one's.  The caller removes it.
+    """
     template = yaml.safe_load(TEMPLATE_PATH.read_text(encoding="utf-8"))
     resolved = render(template, model, namespace=namespace, pcap_path=pcap_path)
-    out = Path(out_path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(yaml.safe_dump(resolved, sort_keys=False), encoding="utf-8")
-    return out
+    fd, path = tempfile.mkstemp(prefix=f"rslidar_{model.name}_", suffix=".yaml")
+    with os.fdopen(fd, "w", encoding="utf-8") as out:
+        yaml.safe_dump(resolved, out, sort_keys=False)
+    return Path(path)
