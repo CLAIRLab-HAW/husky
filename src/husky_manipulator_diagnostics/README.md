@@ -47,7 +47,7 @@ Each status name carries the node name as its prefix, as the analyzer expects it
 | `manipulator_diagnostics: Arm Control` | the health of the motion link: whether the `joint_state_broadcaster`'s stream flows, which it does only with an active ros2_control hardware interface; `robot_program_running` alone stays true while the link is dead |
 | `manipulator_diagnostics: Arm Joints` | joint angles and velocities, the rate, moving or not |
 | `manipulator_diagnostics: Arm Controllers` | `controller_manager/list_controllers`: which command controller is active, whether one is missing |
-| `manipulator_diagnostics: Gripper` | the RG6: width, force signal, `grip_detected`, busy, tool power, last command |
+| `manipulator_diagnostics: Gripper` | the RG6: width, the AI2/AI3 channels (`ai2_v`, `ai3_v`: width and force), `grip_detected`, busy, tool power, last command |
 
 Missing or expired evidence is never OK: `RUNNING` without a `safety_mode` is STALE and an unsupported one WARN; a
 `list_controllers` reply older than two poll periods or a `tool_data` sample older than `gripper_timeout` counts as
