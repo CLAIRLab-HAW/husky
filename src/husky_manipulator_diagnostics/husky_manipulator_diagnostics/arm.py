@@ -287,11 +287,17 @@ def arm_joints_status(joints, joint_state_age, timeout, rate_hz, motion_eps, arm
             values[f"{short}_effort"] = f"{eff:.2f}"
         if math.isfinite(vel) and abs(vel) > motion_eps:
             moving = True
+    # A joint without a velocity could be the one that moves: "at rest" needs every velocity.
+    if not moving and not all(math.isfinite(vel) for _pos, vel, _eff in joints.values()):
+        moving = None
     # On an unpowered arm the velocity is pure noise -- the statement about motion would be made up.
     values["moving"] = UNKNOWN if arm_off else flag(moving)
     values["rate_hz"] = f"{rate_hz:.1f}"
     if not arm_off:
-        verdict = verdict._replace(message=f"{verdict.message}, " + ("moving" if moving else "at rest"))
+        motion = {True: "moving", False: "at rest", None: "motion unknown"}[moving]
+        verdict = verdict._replace(message=f"{verdict.message}, {motion}")
+        if moving is None and verdict.level == OK:
+            verdict = verdict._replace(level=WARN)
     return verdict, values
 
 

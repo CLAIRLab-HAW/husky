@@ -218,3 +218,11 @@ def test_joints_without_a_finite_position_are_no_measurement():
     assert verdict.level == STALE
     verdict, _ = arm_joints_status({f"j{i}": (nan if i else 0.1, 0.0, 0.0) for i in range(6)}, 0.01, TIMEOUT_S, 1, 0.02)
     assert verdict.level == WARN and verdict.message.startswith("1 of 6")
+
+
+def test_unknown_velocities_are_no_rest():
+    nan = float("nan")
+    verdict, values = arm_joints_status({f"j{i}": (0.1, nan, 0.0) for i in range(6)}, 0.01, TIMEOUT_S, 125.0, 0.02)
+    assert (verdict.level, values["moving"]) == (WARN, "unknown") and verdict.message.endswith("motion unknown")
+    fast = {f"j{i}": (0.1, nan if i else 0.5, 0.0) for i in range(6)}
+    assert arm_joints_status(fast, 0.01, TIMEOUT_S, 125.0, 0.02)[1]["moving"] == "true", "one fast joint is motion"
