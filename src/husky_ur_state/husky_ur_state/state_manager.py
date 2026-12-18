@@ -48,14 +48,14 @@ class StateManager(Node):
         # ros2_control deactivate the controller, and nothing reactivates it: every MoveIt execution would fail
         # without the error pointing at the inactive controller.
         controller_manager = self.declare_parameter("controller_manager", "controller_manager").value.rstrip("/")
-        # Parallel arrays: mode name ─▶ controller name (ROS 2 parameters have no dict type).
+        # Parallel arrays: controller mode name ─▶ controller name (ROS 2 parameters have no dict type).
         controller_mode_names = list(
             self.declare_parameter("controller_mode_names", list(DEFAULT_CONTROLLER_MODES)).value
         )
         controller_mode_controllers = list(
             self.declare_parameter("controller_mode_controllers", list(DEFAULT_CONTROLLER_MODES.values())).value
         )
-        # Where the mode services live, relative to the namespace: the path every client already calls.
+        # Where the controller mode services live, relative to the namespace: the path every client already calls.
         controller_modes_ns = self.declare_parameter("controller_modes_ns", "ur_controller_mode_manager").value.rstrip(
             "/"
         )
@@ -65,7 +65,7 @@ class StateManager(Node):
         )
 
         self.service_timeout = float(self.declare_parameter("service_timeout", 10.0).value)
-        # How long a mode transition (e.g. POWER_OFF ─▶ RUNNING) may take.
+        # How long a robot mode transition (e.g. POWER_OFF ─▶ RUNNING) may take.
         self.action_timeout = float(self.declare_parameter("action_timeout", 120.0).value)
         # The CB3 refuses to release a protective stop < 5 s after it triggered.
         self.protective_stop_wait = float(self.declare_parameter("protective_stop_wait", 6.0).value)
@@ -75,7 +75,7 @@ class StateManager(Node):
         # Bring-up attempts in total. The CB3 brake-release p-stop (``_bringup``) empirically always heals on the
         # second attempt; 3 leaves room for a FAULT (restart_safety) in between.
         self.bringup_attempts = int(self.declare_parameter("bringup_attempts", 3).value)
-        # Deactivate the command controllers (JTC & co.) before every mode cycle.
+        # Release the command controllers (JTC & co.) before every SetMode.
         self.release_before_power_cycle = bool(self.declare_parameter("release_before_power_cycle", True).value)
 
         # Clients + servers in one ReentrantCallbackGroup, so that we can await the action synchronously from inside a
@@ -130,7 +130,7 @@ class StateManager(Node):
             self.create_timer(self.auto_recover_period, self._auto_recover_tick, callback_group=self.cbg)
 
         self.get_logger().info(
-            f"ur_state_manager (adapter) ready. set_mode_action={self.set_mode_action} "
+            f"ur_state_manager up. set_mode_action={self.set_mode_action} "
             f"dashboard_ns={dashboard_ns} auto_recover={self.auto_recover}"
         )
 
@@ -149,16 +149,16 @@ class StateManager(Node):
         )
 
     def _already_ready(self):
-        """Idempotence check for prepare: is the arm already in service
+        """Idempotence check for prepare: is the arm already ready
         (RUNNING + safety NORMAL/REDUCED + ExternalControl active), so that NO
-        mode change and hence no robot_state_helper is needed? ─▶ bool."""
+        robot mode change and hence no robot_state_helper is needed? ─▶ bool."""
         robot_mode, safety, prog = self.arm_state.read()
         if None in (robot_mode, safety, prog):
             return None
         if is_ready(robot_mode, safety, prog):
             self.get_logger().info(
                 "prepare: arm already RUNNING + ExternalControl active "
-                "─▶ no mode change needed (robot_state_helper not required)."
+                "─▶ no robot mode change needed (robot_state_helper not required)."
             )
             return True
         self.get_logger().info(
@@ -235,7 +235,7 @@ class StateManager(Node):
     def _release(self):
         """Release the command controllers before a SetMode."""
         if not self.release_before_power_cycle:
-            return Result(Outcome.SUCCESS, "release disabled")
+            return Result(Outcome.SUCCESS, "no release: release_before_power_cycle is false")
         return self.modes.release()
 
     def _verify_ready(self, timeout):

@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import NamedTuple
 
-#: Mode name ─▶ controller, the defaults for the a200.
+#: Controller mode name ─▶ controller, the defaults for the a200.
 DEFAULT_CONTROLLER_MODES = {
     "trajectory": "arm_0_joint_trajectory_controller",
     "freedrive": "freedrive_mode_controller",
@@ -35,7 +35,7 @@ class SwitchPlan(NamedTuple):
 
     @property
     def is_noop(self) -> bool:
-        """Nothing to do: the requested mode is already the only active one.  A refused plan is no no-op."""
+        """Nothing to do: the controller mode's controller is already the only active one.  A refusal is no no-op."""
         return self.refusal is None and not self.activate and not self.deactivate
 
 
@@ -44,11 +44,12 @@ def build_controller_mode_map(
 ) -> tuple[dict[str, str], tuple[str, ...]]:
     """Turn the two parallel parameter arrays into the mapping plus the exclusive group.
 
-    Zipping them without the length check would silently drop the trailing modes, and the node would answer
+    Zipping them without the length check would silently drop the trailing controller modes, and the node would answer
     ``Unknown controller mode`` for them from then on -- a configuration error that looks like a caller error.
 
-    :raises ValueError: when the two lists differ in length, or a mode name or a controller repeats: a repeated name
-        would keep only its last controller, and two names for one controller would be two names for one thing.
+    :raises ValueError: when the two lists differ in length, or a controller mode name or a controller repeats: a
+        repeated name would keep only its last controller, and two names for one controller would be two names for one
+        thing.
     """
     names = list(controller_mode_names)
     controllers = list(controller_mode_controllers)
@@ -71,7 +72,7 @@ def plan_switch(
     active: Iterable[str],
     loaded: Iterable[str],
 ) -> SwitchPlan:
-    """Plan the switch into ``mode`` from the controllers currently active.
+    """Plan the switch into the controller mode ``mode`` from the controllers currently active.
 
     ``active`` and ``loaded`` are what ``list_controllers`` reported; only members of ``exclusive`` are ever
     deactivated, so the broadcasters stay up.  A controller that is not loaded is refused BY NAME here: STRICT

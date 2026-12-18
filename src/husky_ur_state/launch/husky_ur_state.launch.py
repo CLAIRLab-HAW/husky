@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Starts the arm state management for the a200: dashboard_client, robot_state_helper and ur_state_manager.
 
-Clearpath's headless setup brings no dashboard_client, so this launch starts one unless told otherwise.  The
-robot_state_helper does the mode and safety recovery and runs in the manipulators namespace, so its relative clients
-and the *_mode topics resolve; ur_state_manager keeps the Trigger API and switches the controller modes.  What each
-node needs is in the package README, section "Prerequisites".  The defaults fit the UR5 (CB3) on the a200
-(headless_mode, manipulators namespace); every one is a launch argument, and ``robot_ip`` is required.
+Clearpath's headless setup brings no dashboard_client, so this launch starts one unless told otherwise.
+robot_state_helper changes the robot mode and recovers the safety mode; it runs in the manipulators namespace, so its
+relative clients and the *_mode topics resolve.  ur_state_manager serves the Trigger services and switches the
+controller modes.  What each node needs is in the package README, section "Prerequisites".  The defaults fit the UR5
+(CB3) on the a200 (headless_mode, manipulators namespace); every one is a launch argument, and ``robot_ip`` is required.
 """
 
 from launch import LaunchDescription
@@ -46,7 +46,7 @@ def generate_launch_description():
                 "dashboard_ns",
                 default_value="dashboard_client",
                 description="Namespace of the ur_robot_driver dashboard client, relative to the manipulators' (for "
-                "get_safety_mode in the adapter).",
+                "get_safety_mode in ur_state_manager).",
             ),
             DeclareLaunchArgument(
                 "headless_mode",
@@ -107,9 +107,9 @@ def generate_launch_description():
                 condition=IfCondition(start_dashboard_client),
                 parameters=[{"robot_ip": robot_ip}],
             ),
-            # The official mode/safety recovery, in the manipulators namespace so its relative clients and the *_mode
-            # topics resolve.  Respawns after 2 s, sooner than the rest: the RobotStateHelper aborts (SIGABRT) when two
-            # SetMode goals overlap, and without it the set_mode action is gone for every later prepare/recover.
+            # The official robot mode and safety mode recovery, in the manipulators namespace so its relative clients
+            # and the *_mode topics resolve.  Respawns after 2 s, sooner than the rest: the RobotStateHelper aborts
+            # (SIGABRT) when two SetMode goals overlap, and without it the set_mode action is gone for good.
             Node(
                 package="ur_robot_driver",
                 executable="robot_state_helper",
@@ -120,7 +120,7 @@ def generate_launch_description():
                 **respawn(delay_s=2.0),
                 parameters=[{"robot_ip": robot_ip, "headless_mode": headless_mode}],
             ),
-            # Thin adapter: the familiar Trigger API ─▶ SetMode action of the helper.
+            # ur_state_manager: the Trigger services ─▶ the helper's SetMode action, and the controller modes.
             Node(
                 package="husky_ur_state",
                 executable="state_manager",

@@ -117,12 +117,12 @@ class ControllerModes:
             return Result(Outcome.FAILED, plan.refusal)
         controller = self.mode_to_controller[mode]
         if plan.is_noop:
-            return Result(Outcome.SUCCESS, f"Mode '{mode}' ({controller}) already active")
-        self.log.info(f"Mode '{mode}': activate={list(plan.activate)} deactivate={list(plan.deactivate)}")
+            return Result(Outcome.SUCCESS, f"Controller mode '{mode}' ({controller}) already active")
+        self.log.info(f"Controller mode '{mode}': activate={list(plan.activate)} deactivate={list(plan.deactivate)}")
         switched = self._switch(list(plan.activate), list(plan.deactivate), [controller])
         if switched.outcome is not Outcome.SUCCESS:
-            return Result(switched.outcome, f"Switching to '{mode}' failed: {switched.detail}")
-        return Result(Outcome.SUCCESS, f"Mode '{mode}' active ({controller})")
+            return Result(switched.outcome, f"Switching to controller mode '{mode}' failed: {switched.detail}")
+        return Result(Outcome.SUCCESS, f"Controller mode '{mode}' active ({controller})")
 
     def release(self):
         snapshot = self.snapshot()
@@ -133,8 +133,8 @@ class ControllerModes:
             return Result(Outcome.SUCCESS, "No command controller active")
         switched = self._switch([], list(active), [])
         if switched.outcome is not Outcome.SUCCESS:
-            return Result(switched.outcome, f"Disable failed: {switched.detail}")
-        return Result(Outcome.SUCCESS, f"Disabled: {', '.join(active)}")
+            return Result(switched.outcome, f"Release failed: {switched.detail}")
+        return Result(Outcome.SUCCESS, f"Released: {', '.join(active)}")
 
     def active(self):
         snapshot = self.snapshot()

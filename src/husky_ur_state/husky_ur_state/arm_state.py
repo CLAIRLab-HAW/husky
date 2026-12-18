@@ -1,8 +1,9 @@
 """The arm's state as every decision reads it: robot mode, safety mode, ExternalControl, and how fresh each is.
 
-The dashboard answers the modes on request; the ExternalControl status arrives latched and only on change on
-``robot_program_running``, so a sample older than ``PROGRAM_SAMPLE_MAX_S`` is refreshed through the dashboard.  Every
-value is ``None`` when it could not be read: ``readiness`` takes that as "not known", never as a further mode.
+The dashboard answers the robot mode and the safety mode on request; the ExternalControl status arrives latched and
+only on change on ``robot_program_running``, so a sample older than ``PROGRAM_SAMPLE_MAX_S`` is refreshed through the
+dashboard.  Every value is ``None`` when it could not be read: ``readiness`` takes that as "not known", never as a
+further robot or safety mode.
 """
 
 import time
@@ -48,12 +49,12 @@ SAFETY_MODE_NAMES = {
 
 
 def robot_mode_name(mode):
-    """Mode number -> name.  ``None`` (nothing readable) passes through as ``None``, not as ``UNKNOWN(None)``.
+    """Robot mode number -> name.  ``None`` (nothing readable) passes through as ``None``, not as ``UNKNOWN(None)``.
 
-    These two tables are the only bridge between the ``ur_dashboard_msgs`` integers and the mode names that
-    ``readiness`` decides on -- which is why they pass a missing reading through untouched instead of coining a name
-    for it: "not readable" is a different answer from "a mode I do not know", and only the second one is a
-    ``UNKNOWN(n)``."""
+    These two tables are the only bridge between the ``ur_dashboard_msgs`` integers and the robot and safety mode
+    names that ``readiness`` decides on -- which is why they pass a missing reading through untouched instead of
+    coining a name for it: "not readable" is a different answer from "a robot mode I do not know", and only the
+    second one is a ``UNKNOWN(n)``."""
     return None if mode is None else ROBOT_MODE_NAMES.get(mode, f"UNKNOWN({mode})")
 
 
