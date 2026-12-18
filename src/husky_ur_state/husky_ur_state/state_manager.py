@@ -26,6 +26,7 @@ from ur_dashboard_msgs.msg import RobotMode, SafetyMode
 from ur_dashboard_msgs.srv import GetRobotMode, GetSafetyMode, IsProgramRunning
 
 from .controller_modes import ControllerModes
+from .futures import wait_for_future
 from .readiness import classify_ready, describe_state, is_ready, needs_recover
 from .switching import DEFAULT_MODE_CONTROLLERS, DEFAULT_MODE_NAMES
 from .transitions import Outcome, PendingGoal, Result, bringup
@@ -189,14 +190,6 @@ class StateManager(Node):
     # ======================================================================
     # low-level helpers
     # ======================================================================
-    def _spin_future(self, future, timeout):
-        """Wait for a ``*_async`` future on one executor worker."""
-        if future.done() or timeout <= 0:
-            return future.done()
-        done = threading.Event()
-        future.add_done_callback(lambda _f: done.set())
-        return done.wait(timeout) and future.done()
-
     def _sleep(self, seconds):
         """Wait on this executor worker."""
         threading.Event().wait(seconds)
@@ -223,7 +216,7 @@ class StateManager(Node):
         if not client.wait_for_service(timeout_sec=self.service_timeout):
             return None
         future = client.call_async(request)
-        if not self._spin_future(future, self.service_timeout):
+        if not wait_for_future(future, self.service_timeout):
             return None
         response = future.result()
         return response if response.success else None
@@ -321,7 +314,7 @@ class StateManager(Node):
         self._program_sample = None
         return self._goal.send(
             lambda: self.cli_set_mode.send_goal_async(goal, feedback_callback=self._on_feedback),
-            self._spin_future,
+            wait_for_future,
             self.service_timeout,
             self.action_timeout,
         )
@@ -450,7 +443,7 @@ class StateManager(Node):
             response.message = "an arm transition or controller switch is already underway"
             return response
         try:
-            previous = self._goal.poll(self._spin_future, 0, 0)
+            previous = self._goal.poll(wait_for_future, 0, 0)
             if previous.outcome is Outcome.UNKNOWN:
                 response.success, response.message = previous.trigger()
                 return response

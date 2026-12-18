@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from husky_ur_state.futures import wait_for_future
 from husky_ur_state.readiness import classify_ready
 from husky_ur_state.transitions import Outcome, PendingGoal, Result, bringup
 
@@ -86,3 +87,10 @@ def test_canceled_goal_is_never_retried():
     transition = Mock(side_effect=lambda stop: goal.send(lambda: acceptance, wait, 1, 1))
     assert bringup(3, True, transition, Mock(), Mock()) == (False, "SetMode canceled")
     transition.assert_called_once_with(True)
+
+
+def test_waiting_for_a_future_looks_once_at_a_zero_timeout_and_never_longer():
+    pending, done = Future(), Future()
+    done.set_result(None)
+    assert wait_for_future(done, 0) and wait_for_future(done, 5)
+    assert not wait_for_future(pending, 0) and not wait_for_future(pending, 0.01)

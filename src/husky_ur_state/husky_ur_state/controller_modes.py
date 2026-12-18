@@ -10,11 +10,11 @@ No node and no lock of its own: the node that owns it serializes every call, and
 inactive) -- ``controller_loader`` loads them.
 """
 
-import threading
 from typing import NamedTuple
 
 from controller_manager_msgs.srv import ListControllers, SwitchController
 
+from .futures import wait_for_future
 from .switching import build_mode_map, plan_switch
 
 
@@ -56,17 +56,12 @@ class ControllerModes:
         return None
 
     # ---- low level ----------------------------------------------------------
-    def _spin_future(self, future, timeout):
-        done = threading.Event()
-        future.add_done_callback(lambda _f: done.set())
-        return done.wait(timeout) and future.done()
-
     def snapshot(self):
         """One coherent view of active commands and all loaded controllers. ``None`` on error."""
         if not self.cli_list.wait_for_service(timeout_sec=self.service_timeout):
             return None
         fut = self.cli_list.call_async(ListControllers.Request())
-        if not self._spin_future(fut, self.service_timeout):
+        if not wait_for_future(fut, self.service_timeout):
             return None
         res = fut.result()
         active = {c.name for c in res.controller if c.state == "active"}
@@ -83,7 +78,7 @@ class ControllerModes:
         req.strictness = SwitchController.Request.STRICT
         req.activate_asap = True
         fut = self._pending_switch = self.cli_switch.call_async(req)
-        if not self._spin_future(fut, self.service_timeout):
+        if not wait_for_future(fut, self.service_timeout):
             return False, "switch_controller timed out"
         # One judgment for an answer whenever it comes: an exception keeps the switch open, an answer ends it.
         unknown = self.unresolved()
