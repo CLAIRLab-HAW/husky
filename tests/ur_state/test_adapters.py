@@ -51,6 +51,7 @@ def arm(adapters):
     node._goal = PendingGoal({4: True})
     node._controller_request = None
     node.service_timeout = 0
+    node.release_before_power_cycle = False
     node.get_logger = Mock()
     return node
 
@@ -157,11 +158,14 @@ def managers(adapters, arm):
     modes._pending_switch = None
     modes.service_timeout = 0
     modes.get_logger = Mock()
+    modes._held = False
     modes.cli_switch = Mock()
+    modes.mode_to_controller, modes.exclusive = {"trajectory": "a"}, ("a",)
     modes._snapshot = Mock(return_value=module.ControllerSnapshot(("a",), frozenset({"a"})))
     arm.release_before_power_cycle = True
     arm.cli_release = LocalTrigger(modes._srv_release)
-    arm.cli_switch_settled = LocalTrigger(modes._srv_switch_settled)
+    arm.cli_hold = LocalTrigger(modes._srv_hold)
+    arm.cli_unhold = LocalTrigger(modes._srv_unhold)
     arm._set_mode = Mock(return_value=Result(Outcome.SUCCESS, "powered off"))
     return arm, modes, module
 
@@ -222,4 +226,36 @@ def test_a_switch_that_failed_late_does_not_block_the_next_one(managers):
     modes._pending_switch = failed
     assert not modes._srv_release(None, SimpleNamespace()).success
     modes._snapshot.return_value = module.ControllerSnapshot((), frozenset({"a"}))
+    assert modes._srv_release(None, SimpleNamespace()).success
+
+
+def test_no_switch_starts_between_the_release_and_power_off(managers):
+    """The sequence that a status query could not stop: the release succeeds, another caller asks for a switch."""
+    arm, modes, module = managers
+    done = Future()
+    done.set_result(SimpleNamespace(ok=True))
+    _switch_replies(modes, module, done, released=True)
+    raced = []
+
+    def set_mode(*_args, **_kwargs):
+        raced.append(modes._srv_set_mode("trajectory", SimpleNamespace()))
+        return Result(Outcome.SUCCESS, "powered off")
+
+    arm._set_mode.side_effect = set_mode
+    assert arm.power_off()[0]
+    assert not raced[0].success and "held" in raced[0].message
+    modes.cli_switch.call_async.assert_called_once()  # the release, and no switch after it
+
+
+def test_recover_lifts_the_hold_power_off_left(managers):
+    arm, modes, module = managers
+    done = Future()
+    done.set_result(SimpleNamespace(ok=True))
+    _switch_replies(modes, module, done, released=True)
+    assert arm.power_off()[0]
+    assert not modes._srv_release(None, SimpleNamespace()).success, "held"
+    arm._bringup = Mock(return_value=(True, "ready"))
+    modes._snapshot.side_effect = None
+    modes._snapshot.return_value = module.ControllerSnapshot((), frozenset({"a"}))
+    assert arm.recover() == (True, "ready")
     assert modes._srv_release(None, SimpleNamespace()).success

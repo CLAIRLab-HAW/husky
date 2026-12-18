@@ -127,9 +127,8 @@ class StateManager(Node):
             Trigger, f"{mode_manager_ns}/mode/{self.trajectory_mode}", callback_group=self.cbg
         )
         self.cli_release = self.create_client(Trigger, f"{mode_manager_ns}/release", callback_group=self.cbg)
-        self.cli_switch_settled = self.create_client(
-            Trigger, f"{mode_manager_ns}/switch_settled", callback_group=self.cbg
-        )
+        self.cli_hold = self.create_client(Trigger, f"{mode_manager_ns}/hold", callback_group=self.cbg)
+        self.cli_unhold = self.create_client(Trigger, f"{mode_manager_ns}/unhold", callback_group=self.cbg)
 
         # Priming publishers (``_prime_state_helper``).  Deliberately VOLATILE: nothing may latch that later lands as a
         # stale sample with a late joiner - the GPIOController remains the owner of the topics.
@@ -365,8 +364,18 @@ class StateManager(Node):
             self._ensure_trajectory_mode,
         )
 
+    def _lift_hold(self):
+        """Lift the switch hold a power_off left in the mode manager; ``None`` when lifted or never taken."""
+        if not self.release_before_power_cycle:
+            return None
+        lifted = self._controller_call(self.cli_unhold)
+        return None if lifted.outcome is Outcome.SUCCESS else (False, f"controller hold not lifted: {lifted.detail}")
+
     def prepare(self):
         """Confirm the requested controller even when the arm was already running."""
+        refused = self._lift_hold()
+        if refused:
+            return refused
         ready = self._already_ready()
         if ready is None:
             return False, "arm state unknown"
@@ -381,23 +390,20 @@ class StateManager(Node):
         mandatory CB3 waiting time. stop_program=true matches UR's recommendation to start the program ANEW after a
         stop (instead of simply resuming it).
         """
-        return self._bringup(stop_program_first=True)
+        return self._lift_hold() or self._bringup(stop_program_first=True)
 
     def power_off(self):
-        """Power the arm down safely. Release the controllers first: on a program
-        stop the driver reports its command interfaces as unavailable anyway, and
-        the release turns that into an orderly step instead of a forced
-        deactivation (and holds no stale hold target for the next start)."""
-        released = self._release_command_controllers()
-        # A negative Trigger reply also covers a switch still running in the mode manager: unknown, not failed.
-        if released.outcome is Outcome.FAILED:
-            settled = self._controller_call(self.cli_switch_settled)
-            if settled.outcome is not Outcome.SUCCESS:
-                released = Result(Outcome.UNKNOWN, f"controller release unresolved: {released.detail}")
-        if released.outcome is Outcome.UNKNOWN:
-            return released.trigger()
-        if released.outcome is Outcome.FAILED:
-            self.get_logger().warn(f"release failed before power off: {released.detail}")
+        """Power the arm down safely, with the command controllers released and held.
+
+        The mode manager's ~/hold releases them and refuses every later switch until the next prepare or recover
+        lifts it, so no switch can start between the release and SetMode.  On a program stop the driver reports its
+        command interfaces as unavailable anyway; the release makes that an orderly step.
+        """
+        if self.release_before_power_cycle:
+            held = self._controller_call(self.cli_hold)
+            if held.outcome is not Outcome.SUCCESS:
+                return False, f"controller hold failed: {held.detail}"
+            self.get_logger().info(f"before power off: {held.detail}")
         return self._set_mode(RobotMode.POWER_OFF, stop_program=True, play_program=False).trigger()
 
     # ======================================================================

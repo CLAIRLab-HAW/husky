@@ -61,8 +61,10 @@ Full service name = node name prefixed, e.g. `/a200_0553/manipulators/ur_state_m
 
 By default, prepare and recovery require a confirmed trajectory controller. A failed controller
 check returns a failed Trigger without repeating the power cycle. A configured release must
-succeed before bring-up. Power-off still proceeds on a definitive release failure: one the mode
-manager's `~/switch_settled` confirms, with no switch running or unresolved there.
+succeed before bring-up. Power-off takes the mode manager's `~/hold` first: it releases the command
+controllers and refuses every later switch until the next prepare or recover lifts it with `~/unhold`, so no switch
+can start between the release and `SetMode`. Power-off still proceeds on a definitive release failure, not on one
+left unresolved. Restarting the mode manager drops the hold.
 Program observations expire after one second of local receipt time. Older samples need
 a dashboard refresh, which assumes the headless ExternalControl deployment.
 
@@ -118,7 +120,8 @@ Modes (default; `mode_names`/`mode_controllers` parameters overridable) — one
 | `~/mode/passthrough` | `passthrough_trajectory_controller` | trajectory streaming |
 | `~/release` | – | deactivate all command controllers (arm free) |
 | `~/active` | – | report the active command controller |
-| `~/switch_settled` | – | `success` when no switch is running or unresolved |
+| `~/hold` | – | release all command controllers and refuse every switch until `~/unhold` (power-off) |
+| `~/unhold` | – | allow switches again (prepare, recover) |
 
 A switch activates the target controller and **deactivates** the other command controllers
 that are currently active (via `switch_controller`, `STRICT`).

@@ -49,6 +49,8 @@ class ControllerModeManager(Node):
         self.cbg = ReentrantCallbackGroup()
         self._lock = threading.Lock()
         self._pending_switch = None
+        # Set by ~/hold for a power transition: every switch is refused until ~/unhold.
+        self._held = False
 
         self.cli_switch = self.create_client(SwitchController, f"{cm}/switch_controller", callback_group=self.cbg)
         self.cli_list = self.create_client(ListControllers, f"{cm}/list_controllers", callback_group=self.cbg)
@@ -63,7 +65,8 @@ class ControllerModeManager(Node):
             )
         self.create_service(Trigger, "~/release", self._srv_release, callback_group=self.cbg)
         self.create_service(Trigger, "~/active", self._srv_active, callback_group=self.cbg)
-        self.create_service(Trigger, "~/switch_settled", self._srv_switch_settled, callback_group=self.cbg)
+        self.create_service(Trigger, "~/hold", self._srv_hold, callback_group=self.cbg)
+        self.create_service(Trigger, "~/unhold", self._srv_unhold, callback_group=self.cbg)
 
         self.get_logger().info(f"ur_controller_mode_manager ready. cm={cm} modes={', '.join(self.mode_names)}")
 
@@ -140,8 +143,26 @@ class ControllerModeManager(Node):
             return False, f"Disable failed: {msg}"
         return True, f"Disabled: {', '.join(active)}"
 
+    def hold(self):
+        """Refuse every later switch, then release the command controllers.
+
+        ``success`` unless a switch is left unresolved: a definitive release failure still holds, so the power
+        transition that asked may go ahead without a switch racing it.
+        """
+        self._held = True
+        ok, msg = self.release()
+        if ok:
+            return True, f"held; {msg}"
+        if self._pending_switch is not None and not self._pending_switch.done():
+            return False, f"held, release unresolved: {msg}"
+        return True, f"held; release failed: {msg}"
+
+    def unhold(self):
+        self._held = False
+        return True, "switches allowed"
+
     # ---- service callbacks --------------------------------------------------
-    def _run_locked(self, fn, response):
+    def _run_locked(self, fn, response, *, holding=False):
         if not self._lock.acquire(blocking=False):
             response.success = False
             response.message = "A switchover process is already underway"
@@ -153,6 +174,9 @@ class ControllerModeManager(Node):
                     return response
                 pending, self._pending_switch = self._pending_switch, None
                 pending.result()
+            if self._held and not holding:
+                response.success, response.message = False, "controllers held for a power transition"
+                return response
             ok, msg = fn()
             response.success, response.message = ok, msg
         except Exception as exc:
@@ -168,12 +192,11 @@ class ControllerModeManager(Node):
     def _srv_release(self, _request, response):
         return self._run_locked(self.release, response)
 
-    def _srv_switch_settled(self, _request, response):
-        """``success`` is the typed answer: no switch is running or unresolved, so a failed release was definitive."""
-        pending = self._pending_switch
-        response.success = not self._lock.locked() and (pending is None or pending.done())
-        response.message = "no controller switch pending" if response.success else "controller switch pending"
-        return response
+    def _srv_hold(self, _request, response):
+        return self._run_locked(self.hold, response, holding=True)
+
+    def _srv_unhold(self, _request, response):
+        return self._run_locked(self.unhold, response, holding=True)
 
     def _srv_active(self, _request, response):
         snapshot = self._snapshot()
