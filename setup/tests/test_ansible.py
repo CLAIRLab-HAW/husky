@@ -29,8 +29,8 @@ def test_shipping_profile_matches_bash(tmp_path):
     assert len(entries) == 25
     expected = {}
     for key, source in entries:
-        script = f"REAL_USER=robot\nUSER_HOME=/home/robot\nROBOT_YAML_SRC={SETUP / 'config/robot.yaml'}\n"
-        script += config + renderer + f'\nprintf "%s\\n" "${key}"\n'
+        script = "REAL_USER=robot\nUSER_HOME=/home/robot\n" + config + renderer
+        script += f"\nread_robot_values {SETUP / 'config/robot.yaml'}\n" + f'printf "%s\\n" "${key}"\n'
         script += 'render_template "$1"' if source.endswith(".in") else 'cat "$1"'
         output = subprocess.check_output(["bash", "-ec", script, "_", str(SETUP / source)], cwd=tmp_path, text=True)
         dest, content = output.split("\n", 1)
@@ -58,10 +58,19 @@ def test_the_bash_installer_reads_the_arm_and_namespace_from_robot_yaml(tmp_path
     robot["system"]["ros2"]["namespace"] = "other"
     robot["manipulators"]["arms"][0]["robot_ip"] = "192.0.2.3"
     (tmp_path / "robot.yaml").write_text(yaml.safe_dump(robot))
-    script = f'ROBOT_YAML_SRC={tmp_path / "robot.yaml"}\n{config}\nprintf \'%s %s\\n\' "$ARM_ROBOT_IP" "$MANIP_NS"'
+    script = f'{config}\nread_robot_values {tmp_path / "robot.yaml"}\nprintf \'%s %s\\n\' "$ARM_ROBOT_IP" "$MANIP_NS"'
     out = subprocess.check_output(["bash", "-ec", script], cwd=tmp_path, text=True)
     assert out.split() == ["192.0.2.3", "/other/manipulators"]
     assert "192.168.131.40" not in config, "the address is robot.yaml's alone"
+
+
+def test_the_bash_installer_reads_robot_yaml_only_after_the_clone():
+    """Fetched alone, the installer has no robot.yaml beside it: nothing may read one before the clone and pull."""
+    installer = (SETUP / "install-clearpath-custom-setup.sh").read_text()
+    calls = [m.start() for m in re.finditer(r"^\s*read_robot_values ", installer, re.MULTILINE)]
+    clone = installer.index("# --- clone husky and tools")
+    verify = installer.index('if [ "$DO_VERIFY" -eq 1 ]; then')
+    assert len(calls) == 2 and verify < calls[0] < clone < calls[1]
 
 
 def test_unresolved_token_fails_before_deployment(tmp_path):

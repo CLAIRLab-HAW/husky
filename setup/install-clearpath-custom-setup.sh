@@ -96,11 +96,12 @@ set -euo pipefail
 # scripts, the husky workspace) and the tools clone (the gripper and tool macros MARWIN 5 shares).
 HUSKY_REPO_URL="https://github.com/CLAIRLab-HAW/husky.git"
 TOOLS_REPO_URL="https://github.com/CLAIRLab-HAW/tools.git"
-# UR control box, the robot's namespace and the arms' under it, read out of robot.yaml beside this installer, as the
-# Ansible filter does: the templates under systemd/ name them as @ARM_ROBOT_IP@, @ROBOT_NS@ and @MANIP_NS@.
-ROBOT_YAML_SRC="${ROBOT_YAML_SRC:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/config/robot.yaml}"
-# shellcheck disable=SC2034  # read only through render_template's ${!var}, which shellcheck cannot follow
-read -r ARM_ROBOT_IP ROBOT_NS < <(python3 - "$ROBOT_YAML_SRC" <<'PY'
+# read_robot_values ROBOT_YAML: the UR control box, the robot's namespace and the arms' under it, out of robot.yaml as
+# the Ansible filter reads them; the templates under systemd/ name them as @ARM_ROBOT_IP@, @ROBOT_NS@ and @MANIP_NS@.
+# Called once the checkout is there and pulled: an installer fetched alone has no robot.yaml beside it.
+read_robot_values() {
+    # shellcheck disable=SC2034  # read only through render_template's ${!var}, which shellcheck cannot follow
+    read -r ARM_ROBOT_IP ROBOT_NS < <(python3 - "$1" <<'PY'
 import ipaddress, re, sys, yaml
 config = yaml.safe_load(open(sys.argv[1]))
 namespace = config["system"]["ros2"]["namespace"]
@@ -108,8 +109,10 @@ if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", namespace):
     raise SystemExit(f"invalid ROS namespace {namespace!r} in {sys.argv[1]}")
 print(ipaddress.IPv4Address(config["manipulators"]["arms"][0]["robot_ip"]), namespace)
 PY
-)
-MANIP_NS="/${ROBOT_NS}/manipulators"
+    )
+    # shellcheck disable=SC2034  # as above
+    MANIP_NS="/${ROBOT_NS}/manipulators"
+}
 BIN_DIR="/usr/local/bin"
 PY_PATH="${BIN_DIR}/clearpath-custom-setup.py"
 UNIT_NAME="clearpath-custom-setup.service"
@@ -562,6 +565,7 @@ verify_deployments() {
 }
 
 if [ "$DO_VERIFY" -eq 1 ]; then
+    read_robot_values "${SETUP_WS}/${ROBOT_YAML_REL}"
     verify_deployments && exit 0 || exit 1
 fi
 
@@ -592,6 +596,8 @@ for clone in "${HUSKY_WS}|${HUSKY_REPO_URL}" "${TOOLS_WS}|${TOOLS_REPO_URL}"; do
         sudo -u "$REAL_USER" git clone "$url" "$ws" || echo "    WARN: git clone failed"
     fi
 done
+read_robot_values "$ROBOT_YAML_SRC"
+echo ">>> robot.yaml: arm ${ARM_ROBOT_IP}, namespace ${ROBOT_NS}"
 
 # --- boot service clearpath-custom-setup: the config patcher ----------------
 DO_BOOT=1
