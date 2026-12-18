@@ -156,8 +156,40 @@ def test_a_clock_reset_starts_every_joint_over():
     out = {j: v + 1.0 for j, v in forward.items()}
     lock = adl.ArmDriveLock(POSES)
     lock.joints(100.0, list(out), list(out.values()))
+    assert lock.verdict(1.0)[0], "the clock went back: locked until fresh states arrive"
     lock.joints(1.0, list(forward), list(forward.values()))
     assert lock.verdict(1.1) == (False, "arm in forward")
+
+
+def test_an_invalid_value_keeps_its_stamp_against_a_late_valid_one():
+    forward = POSES["forward"]
+    out = {j: v + 1.0 for j, v in forward.items()}
+    lock = adl.ArmDriveLock(POSES)
+    lock.joints(5.2, list(out), list(out.values()))
+    lock.joints(5.25, list(forward), [float("nan")] * len(forward))
+    lock.joints(5.0, list(forward), list(forward.values()))  # measured before both, delivered last
+    assert lock.verdict(5.3)[0]
+
+
+def test_an_old_message_of_other_joints_does_not_reset_the_arm():
+    """platform/joint_states carries the wheels too: an old wheel report is no clock reset."""
+    forward = POSES["forward"]
+    out = {j: v + 1.0 for j, v in forward.items()}
+    lock = adl.ArmDriveLock(POSES)
+    lock.joints(5.2, list(out), list(out.values()))
+    lock.joints(4.6, ["front_left_wheel_joint"], [0.0])
+    lock.joints(5.0, list(forward), list(forward.values()))
+    assert lock.verdict(5.3)[0]
+
+
+def test_an_old_arm_message_does_not_reset_the_arm_either():
+    forward = POSES["forward"]
+    out = {j: v + 1.0 for j, v in forward.items()}
+    lock = adl.ArmDriveLock(POSES)
+    lock.joints(5.2, list(out), list(out.values()))
+    lock.joints(4.0, list(forward), list(forward.values()))
+    lock.joints(5.0, list(forward), list(forward.values()))
+    assert lock.verdict(5.3)[0]
 
 
 def test_a_partial_late_message_keeps_the_newer_joints():

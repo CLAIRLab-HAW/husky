@@ -70,14 +70,10 @@ class ArmDriveLock:
     def joints(self, stamp: float, names: Sequence[str], values: Sequence[float]) -> None:
         """One joint state: the arm's joints among ``names``.
 
-        A sample no newer than a joint's last one is a late delivery and leaves that joint alone.  One older by more
-        than ``JOINT_STALE_S`` is a clock reset: every joint starts over from it.
+        A joint keeps the newest stamp it has seen, valid value or not, and takes only a sample newer than that: a
+        late delivery can neither bring back a position an invalid one dropped nor overwrite a newer one.
         """
         wanted = {joint for pose in self.poses.values() for joint in pose}
-        if isfinite(stamp) and any(stamp < last - JOINT_STALE_S for last in self._stamps_s.values()):
-            self.positions.clear()
-            self._stamps_s.clear()
-            self.stamp = None
         for index, name in enumerate(names):
             if name not in wanted or (isfinite(stamp) and stamp <= self._stamps_s.get(name, float("-inf"))):
                 continue
@@ -85,16 +81,25 @@ class ArmDriveLock:
                 value = float(values[index])
             except (IndexError, TypeError, ValueError):
                 value = float("nan")
+            if isfinite(stamp):
+                self._stamps_s[name] = stamp
             if not isfinite(value) or not isfinite(stamp):
                 self.positions.pop(name, None)
-                self._stamps_s.pop(name, None)
                 continue
             self.positions[name] = value
-            self._stamps_s[name] = stamp
             self.stamp = stamp if self.stamp is None else max(self.stamp, stamp)
 
     def verdict(self, now: float) -> tuple[bool, str]:
-        """``(locked, why)``: unlocked in a drive pose, locked out of one or without fresh joint states."""
+        """``(locked, why)``: unlocked in a drive pose, locked out of one or without fresh joint states.
+
+        Only this clock running back by more than ``JOINT_STALE_S`` behind the newest stamp counts as a clock reset,
+        not an old message: then every joint starts over, and the lock holds until fresh states arrive.
+        """
+        if isfinite(now) and self._stamps_s and now < max(self._stamps_s.values()) - JOINT_STALE_S:
+            self.positions.clear()
+            self._stamps_s.clear()
+            self.stamp = None
+            return True, "the clock went back: the joint states start over"
         if self.stamp is None or not isfinite(now) or not 0.0 <= now - self.stamp <= JOINT_STALE_S:
             return True, "no fresh joint states of the arm"
         wanted = {joint for pose in self.poses.values() for joint in pose}
