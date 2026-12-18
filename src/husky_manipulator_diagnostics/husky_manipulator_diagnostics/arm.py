@@ -271,7 +271,9 @@ def arm_joints_status(joints, joint_state_age, timeout, rate_hz, motion_eps, arm
     :param joints: short joint name ─▶ (position, velocity, effort), NaN where the message had none.
     :param motion_eps: the velocity [rad/s] above which a joint counts as moving.
     """
-    verdict = arm_joints_level(len(joints), joint_state_age, timeout, arm_off=arm_off)
+    # A joint without a finite position says nothing about where the arm stands.
+    measured = sum(math.isfinite(pos) for pos, _vel, _eff in joints.values())
+    verdict = arm_joints_level(measured, joint_state_age, timeout, arm_off=arm_off)
     if verdict.level == STALE:
         return verdict, {"joints": "", "joint_state_age_s": age_text(joint_state_age)}
 

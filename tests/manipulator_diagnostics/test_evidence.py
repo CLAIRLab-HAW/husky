@@ -13,6 +13,7 @@ import pytest
 from husky_manipulator_diagnostics.arm import (
     arm_controllers_level,
     arm_joints_level,
+    arm_joints_status,
     arm_mode_level,
     command_controllers,
 )
@@ -209,3 +210,11 @@ def test_a_joint_the_stream_stops_carrying_drops_out(node):
     node._on_joint_states(SimpleNamespace(name=names, position=[0.1, 0.2], velocity=[], effort=[]))
     node._on_joint_states(SimpleNamespace(name=names[:1], position=[0.3], velocity=[], effort=[]))
     assert list(node._joints) == ["a"] and node._joints["a"][0] == 0.3
+
+
+def test_joints_without_a_finite_position_are_no_measurement():
+    nan = float("nan")
+    verdict, _ = arm_joints_status({f"j{i}": (nan, nan, nan) for i in range(6)}, 0.01, TIMEOUT_S, 125.0, 0.02)
+    assert verdict.level == STALE
+    verdict, _ = arm_joints_status({f"j{i}": (nan if i else 0.1, 0.0, 0.0) for i in range(6)}, 0.01, TIMEOUT_S, 1, 0.02)
+    assert verdict.level == WARN and verdict.message.startswith("1 of 6")
