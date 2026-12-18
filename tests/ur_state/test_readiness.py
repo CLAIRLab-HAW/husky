@@ -13,10 +13,10 @@ from __future__ import annotations
 
 import pytest
 from husky_ur_state.readiness import (
-    GOOD_SAFETY,
-    RECOVER_MODES,
-    RETRYABLE_SAFETY,
-    TERMINAL_SAFETY,
+    AUTO_RECOVERY_ROBOT_MODES,
+    READY_SAFETY_MODES,
+    RETRYABLE_SAFETY_MODES,
+    TERMINAL_SAFETY_MODES,
     classify_ready,
     describe_state,
     is_ready,
@@ -29,7 +29,7 @@ def test_a_powered_arm_with_a_paused_program_needs_recovery():
     assert needs_recover("POWER_ON", program_running=False) is True
 
 
-@pytest.mark.parametrize("mode", RECOVER_MODES)
+@pytest.mark.parametrize("mode", AUTO_RECOVERY_ROBOT_MODES)
 def test_every_powered_mode_triggers_the_recovery(mode):
     assert needs_recover(mode, program_running=False) is True
 
@@ -63,7 +63,7 @@ def test_the_arm_is_in_service_when_all_three_signals_agree():
     assert is_ready("RUNNING", "NORMAL", program_running=True) is True
 
 
-@pytest.mark.parametrize("safety", GOOD_SAFETY)
+@pytest.mark.parametrize("safety", READY_SAFETY_MODES)
 def test_reduced_speed_still_counts_as_in_service(safety):
     assert is_ready("RUNNING", safety, program_running=True) is True
 
@@ -90,7 +90,7 @@ def test_a_verified_arm_reports_ok():
     assert verdict.ok is True
 
 
-@pytest.mark.parametrize("safety", TERMINAL_SAFETY)
+@pytest.mark.parametrize("safety", TERMINAL_SAFETY_MODES)
 def test_an_emergency_stop_is_not_retryable(safety):
     """Only a human releases an e-stop.  Retrying against it burns the bring-up attempts for nothing."""
     verdict = classify_ready("POWER_OFF", safety, program_running=False)
@@ -99,7 +99,7 @@ def test_an_emergency_stop_is_not_retryable(safety):
     assert "e-stop" in verdict.detail.lower()
 
 
-@pytest.mark.parametrize("safety", RETRYABLE_SAFETY)
+@pytest.mark.parametrize("safety", RETRYABLE_SAFETY_MODES)
 def test_a_protective_stop_or_fault_is_retryable(safety):
     """The CB3 throws these out of its own brake release; the second attempt gets through (module docstring)."""
     verdict = classify_ready("RUNNING", safety, program_running=False)
@@ -141,14 +141,14 @@ def test_every_verdict_is_one_of_the_four_combinations(state):
 
 
 # ---- settled: keep polling, or stop now? ----------------------------------------------------------------------
-@pytest.mark.parametrize("safety", RETRYABLE_SAFETY)
+@pytest.mark.parametrize("safety", RETRYABLE_SAFETY_MODES)
 def test_a_protective_stop_stops_the_polling_at_once(safety):
     """Polling a p-stop out to the deadline gains nothing -- only a fresh bring-up clears it.  Waiting the full
     verify timeout here would eat the time the remaining attempts need."""
     assert classify_ready("RUNNING", safety, program_running=False).settled is True
 
 
-@pytest.mark.parametrize("safety", TERMINAL_SAFETY)
+@pytest.mark.parametrize("safety", TERMINAL_SAFETY_MODES)
 def test_an_emergency_stop_stops_the_polling_at_once(safety):
     assert classify_ready("POWER_OFF", safety, program_running=False).settled is True
 

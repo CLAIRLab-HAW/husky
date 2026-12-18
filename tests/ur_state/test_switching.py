@@ -11,7 +11,7 @@ Pure set arithmetic, so it needs neither ROS nor a running arm.
 from __future__ import annotations
 
 import pytest
-from husky_ur_state.switching import DEFAULT_MODE_CONTROLLERS, DEFAULT_MODE_NAMES, build_mode_map, plan_switch
+from husky_ur_state.switching import DEFAULT_CONTROLLER_MODES, build_controller_mode_map, plan_switch
 
 TRAJECTORY = "arm_0_joint_trajectory_controller"
 FREEDRIVE = "freedrive_mode_controller"
@@ -25,9 +25,9 @@ def _plan(mode, active, loaded=LOADED):
     return plan_switch(mode, MODES, EXCLUSIVE, active=active, loaded=loaded)
 
 
-# ---- build_mode_map: the parallel-array parameters ------------------------------------------------------------
+# ---- build_controller_mode_map: the parallel-array parameters ---------------------------------------------------
 def test_the_two_parameter_lists_become_one_mapping():
-    mapping, exclusive = build_mode_map(["trajectory", "freedrive"], [TRAJECTORY, FREEDRIVE])
+    mapping, exclusive = build_controller_mode_map(["trajectory", "freedrive"], [TRAJECTORY, FREEDRIVE])
     assert mapping == {"trajectory": TRAJECTORY, "freedrive": FREEDRIVE}
     assert exclusive == (TRAJECTORY, FREEDRIVE)
 
@@ -35,17 +35,19 @@ def test_the_two_parameter_lists_become_one_mapping():
 def test_lists_of_different_length_are_refused():
     """Silently zipping them would drop the trailing modes - and the node would answer 'unknown mode' forever."""
     with pytest.raises(ValueError):
-        build_mode_map(["trajectory", "freedrive"], [TRAJECTORY])
+        build_controller_mode_map(["trajectory", "freedrive"], [TRAJECTORY])
 
 
 def test_a_controller_has_one_mode_name_only():
     """Two modes for one controller would be two names for one operation."""
-    with pytest.raises(ValueError, match="mode_controllers repeats"):
-        build_mode_map(["trajectory", "motion"], [TRAJECTORY, TRAJECTORY])
+    with pytest.raises(ValueError, match="controller_mode_controllers repeats"):
+        build_controller_mode_map(["trajectory", "motion"], [TRAJECTORY, TRAJECTORY])
 
 
 def test_the_shipped_defaults_are_a_consistent_pair():
-    mapping, _exclusive = build_mode_map(list(DEFAULT_MODE_NAMES), list(DEFAULT_MODE_CONTROLLERS))
+    mapping, _exclusive = build_controller_mode_map(
+        list(DEFAULT_CONTROLLER_MODES), list(DEFAULT_CONTROLLER_MODES.values())
+    )
     assert mapping["trajectory"] == TRAJECTORY
 
 
@@ -118,9 +120,9 @@ def test_a_refusal_never_carries_a_switch():
 
 
 def test_a_repeated_mode_name_is_refused():
-    """A dict keeps the last of two equal keys: ``build_mode_map(["a", "a"], ["x", "y"])`` would drop ``x``."""
+    """A dict keeps the last of two equal keys: ``(["a", "a"], ["x", "y"])`` would drop ``x``."""
     with pytest.raises(ValueError, match="repeats"):
-        build_mode_map(["a", "a"], ["x", "y"])
+        build_controller_mode_map(["a", "a"], ["x", "y"])
 
 
 def test_a_refused_plan_is_no_noop():

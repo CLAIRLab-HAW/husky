@@ -15,7 +15,7 @@ from typing import NamedTuple
 from controller_manager_msgs.srv import ListControllers, SwitchController
 
 from .futures import wait_for_future
-from .switching import build_mode_map, plan_switch
+from .switching import build_controller_mode_map, plan_switch
 from .transitions import Outcome, Result
 
 
@@ -25,11 +25,21 @@ class ControllerSnapshot(NamedTuple):
 
 
 class ControllerModes:
-    def __init__(self, node, controller_manager, mode_names, mode_controllers, service_timeout, callback_group):
+    def __init__(
+        self,
+        node,
+        controller_manager,
+        controller_mode_names,
+        controller_mode_controllers,
+        service_timeout,
+        callback_group,
+    ):
         self.log = node.get_logger()
         self.service_timeout = service_timeout
         # Raises on a length mismatch or a repeated name: the exclusive group = all mapped command controllers.
-        self.mode_to_controller, self.exclusive = build_mode_map(mode_names, mode_controllers)
+        self.mode_to_controller, self.exclusive = build_controller_mode_map(
+            controller_mode_names, controller_mode_controllers
+        )
         self.cli_switch = node.create_client(
             SwitchController, f"{controller_manager}/switch_controller", callback_group=callback_group
         )
@@ -93,7 +103,7 @@ class ControllerModes:
         return Result(Outcome.SUCCESS, "ok")
 
     # ---- sequence -----------------------------------------------------------
-    def set_mode(self, mode):
+    def set_controller_mode(self, mode):
         # Cheap guard first: an unknown mode is a caller error and needs no round trip to the controller_manager --
         # if that one is down as well, 'list_controllers failed' would hide the actual cause.  The message still
         # comes from plan_switch, so there is only one wording of it.

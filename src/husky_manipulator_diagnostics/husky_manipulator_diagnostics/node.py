@@ -119,7 +119,7 @@ class ManipulatorDiagnostics(Node):
                 "required_controllers", ["joint_state_broadcaster", "io_and_status_controller"]
             ).value
         )
-        # ur_state_manager's exclusive group (its mode_controllers): at most one active, none = released.
+        # ur_state_manager's exclusive group (its controller_mode_controllers): at most one active, none = released.
         self.command_controllers = list(
             self.declare_parameter("command_controllers", list(command_controllers(self.arm_prefix))).value
         )

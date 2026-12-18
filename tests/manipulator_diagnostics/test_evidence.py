@@ -145,7 +145,7 @@ def test_the_command_group_is_the_mode_managers():
     spec = importlib.util.spec_from_file_location("switching", SWITCHING)
     switching = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(switching)
-    assert command_controllers("arm_0_") == switching.DEFAULT_MODE_CONTROLLERS
+    assert command_controllers("arm_0_") == tuple(switching.DEFAULT_CONTROLLER_MODES.values())
 
 
 def test_a_partial_joint_stream_is_no_full_arm():

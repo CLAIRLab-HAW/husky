@@ -26,7 +26,7 @@ from .arm_state import ArmStateReader, robot_mode_name, safety_mode_name
 from .controller_modes import ControllerModes
 from .futures import wait_for_future
 from .readiness import classify_ready, describe_state, is_ready, needs_recover
-from .switching import DEFAULT_MODE_CONTROLLERS, DEFAULT_MODE_NAMES
+from .switching import DEFAULT_CONTROLLER_MODES
 from .transitions import Outcome, PendingGoal, Result, bringup
 
 
@@ -49,12 +49,20 @@ class StateManager(Node):
         # without the error pointing at the inactive controller.
         controller_manager = self.declare_parameter("controller_manager", "controller_manager").value.rstrip("/")
         # Parallel arrays: mode name ─▶ controller name (ROS 2 parameters have no dict type).
-        mode_names = list(self.declare_parameter("mode_names", list(DEFAULT_MODE_NAMES)).value)
-        mode_controllers = list(self.declare_parameter("mode_controllers", list(DEFAULT_MODE_CONTROLLERS)).value)
+        controller_mode_names = list(
+            self.declare_parameter("controller_mode_names", list(DEFAULT_CONTROLLER_MODES)).value
+        )
+        controller_mode_controllers = list(
+            self.declare_parameter("controller_mode_controllers", list(DEFAULT_CONTROLLER_MODES.values())).value
+        )
         # Where the mode services live, relative to the namespace: the path every client already calls.
-        modes_ns = self.declare_parameter("modes_ns", "ur_controller_mode_manager").value.rstrip("/")
-        self.trajectory_mode = self.declare_parameter("trajectory_mode", "trajectory").value
-        self.ensure_trajectory_mode = bool(self.declare_parameter("ensure_trajectory_mode", True).value)
+        controller_modes_ns = self.declare_parameter("controller_modes_ns", "ur_controller_mode_manager").value.rstrip(
+            "/"
+        )
+        self.trajectory_controller_mode = self.declare_parameter("trajectory_controller_mode", "trajectory").value
+        self.ensure_trajectory_controller_mode = bool(
+            self.declare_parameter("ensure_trajectory_controller_mode", True).value
+        )
 
         self.service_timeout = float(self.declare_parameter("service_timeout", 10.0).value)
         # How long a mode transition (e.g. POWER_OFF ─▶ RUNNING) may take.
@@ -77,7 +85,7 @@ class StateManager(Node):
         self.cli_set_mode = ActionClient(self, SetMode, self.set_mode_action, callback_group=self.cbg)
         self.arm_state = ArmStateReader(self, dashboard_ns, io_status_ns, self.service_timeout, self.cbg)
         self.modes = ControllerModes(
-            self, controller_manager, mode_names, mode_controllers, self.service_timeout, self.cbg
+            self, controller_manager, controller_mode_names, controller_mode_controllers, self.service_timeout, self.cbg
         )
 
         # Priming publishers (``_prime_state_helper``).  Deliberately VOLATILE: nothing may latch that later lands as a
@@ -99,15 +107,15 @@ class StateManager(Node):
         self.create_service(Trigger, "~/prepare", self._srv_prepare, callback_group=self.cbg)
         self.create_service(Trigger, "~/recover", self._srv_recover, callback_group=self.cbg)
         self.create_service(Trigger, "~/power_off", self._srv_power_off, callback_group=self.cbg)
-        for name in mode_names:
+        for name in controller_mode_names:
             self.create_service(
                 Trigger,
-                f"{modes_ns}/mode/{name}",
-                lambda _q, resp, n=name: self._srv_mode(n, resp),
+                f"{controller_modes_ns}/mode/{name}",
+                lambda _q, resp, n=name: self._srv_controller_mode(n, resp),
                 callback_group=self.cbg,
             )
-        self.create_service(Trigger, f"{modes_ns}/release", self._srv_release, callback_group=self.cbg)
-        self.create_service(Trigger, f"{modes_ns}/active", self._srv_active, callback_group=self.cbg)
+        self.create_service(Trigger, f"{controller_modes_ns}/release", self._srv_release, callback_group=self.cbg)
+        self.create_service(Trigger, f"{controller_modes_ns}/active", self._srv_active, callback_group=self.cbg)
 
         # ---- auto-recovery watcher (arm powered up late) -------------------
         # A UR powered after the boot leaves ExternalControl "Paused"; the watcher calls recover, whose stop_program
@@ -198,7 +206,7 @@ class StateManager(Node):
         # give the helper a moment to process the samples before the goal
         self._sleep(0.3)
 
-    def _set_mode(self, target, stop_program, play_program):
+    def _set_robot_mode(self, target, stop_program, play_program):
         if not self.cli_set_mode.wait_for_server(timeout_sec=self.service_timeout):
             return Result(Outcome.FAILED, "SetMode server unavailable")
         self._prime_state_helper()
@@ -219,10 +227,10 @@ class StateManager(Node):
             self.action_timeout,
         )
 
-    def _ensure_trajectory_mode(self):
-        if not self.ensure_trajectory_mode:
+    def _ensure_trajectory_controller_mode(self):
+        if not self.ensure_trajectory_controller_mode:
             return True, "arm ready, trajectory check disabled"
-        return self.modes.set_mode(self.trajectory_mode).trigger()
+        return self.modes.set_controller_mode(self.trajectory_controller_mode).trigger()
 
     def _release(self):
         """Release the command controllers before a SetMode."""
@@ -248,7 +256,7 @@ class StateManager(Node):
         if released.outcome is not Outcome.SUCCESS:
             outcome = Outcome.STOPPED if released.outcome is Outcome.FAILED else released.outcome
             return Result(outcome, f"controller release failed: {released.detail}")
-        return self._set_mode(RobotMode.RUNNING, stop_program=stop_program, play_program=True)
+        return self._set_robot_mode(RobotMode.RUNNING, stop_program=stop_program, play_program=True)
 
     def _bringup(self, stop_program_first):
         return bringup(
@@ -256,7 +264,7 @@ class StateManager(Node):
             stop_program_first,
             self._transition,
             lambda: self._verify_ready(self.verify_ready_timeout),
-            self._ensure_trajectory_mode,
+            self._ensure_trajectory_controller_mode,
         )
 
     def prepare(self):
@@ -265,7 +273,7 @@ class StateManager(Node):
         if ready is None:
             return False, "arm state unknown"
         if ready:
-            return self._ensure_trajectory_mode()
+            return self._ensure_trajectory_controller_mode()
         return self._bringup(stop_program_first=False)
 
     def recover(self):
@@ -288,7 +296,7 @@ class StateManager(Node):
             return released.trigger()
         if released.outcome is Outcome.FAILED:
             self.get_logger().warn(f"release failed before power off: {released.detail}")
-        return self._set_mode(RobotMode.POWER_OFF, stop_program=True, play_program=False).trigger()
+        return self._set_robot_mode(RobotMode.POWER_OFF, stop_program=True, play_program=False).trigger()
 
     # ======================================================================
     # auto recovery: brings the arm up after a late power-up with no manual step
@@ -368,8 +376,8 @@ class StateManager(Node):
     def _srv_power_off(self, _request, response):
         return self._run_locked(self.power_off, response)
 
-    def _srv_mode(self, mode, response):
-        return self._run_locked(lambda: self.modes.set_mode(mode).trigger(), response)
+    def _srv_controller_mode(self, mode, response):
+        return self._run_locked(lambda: self.modes.set_controller_mode(mode).trigger(), response)
 
     def _srv_release(self, _request, response):
         return self._run_locked(lambda: self.modes.release().trigger(), response)

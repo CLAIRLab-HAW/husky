@@ -9,7 +9,7 @@ from husky_ur_state.controller_loader import (
     EXTRA_COMMAND_CONTROLLERS,
     spawn_plan,
 )
-from husky_ur_state.switching import DEFAULT_MODE_CONTROLLERS
+from husky_ur_state.switching import DEFAULT_CONTROLLER_MODES
 
 PACKAGE = Path(__file__).resolve().parents[2] / "src" / "husky_ur_state"
 LAUNCH = PACKAGE / "launch" / "arm_controllers.launch.py"
@@ -51,4 +51,4 @@ def test_the_extra_controllers_are_the_ones_the_parameter_file_defines():
 
 
 def test_every_controller_mode_is_loaded_by_clearpath_or_by_the_loader():
-    assert set(DEFAULT_MODE_CONTROLLERS) == {CLEARPATH_COMMAND_CONTROLLER, *EXTRA_COMMAND_CONTROLLERS}
+    assert set(DEFAULT_CONTROLLER_MODES.values()) == {CLEARPATH_COMMAND_CONTROLLER, *EXTRA_COMMAND_CONTROLLERS}

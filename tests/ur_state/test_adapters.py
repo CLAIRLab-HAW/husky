@@ -88,14 +88,14 @@ def arm(module, world):
     node._goal = PendingGoal({4: True})
     node.service_timeout = 0
     node.release_before_power_cycle = True
-    node.ensure_trajectory_mode = True
-    node.trajectory_mode = "trajectory"
+    node.ensure_trajectory_controller_mode = True
+    node.trajectory_controller_mode = "trajectory"
     node.get_logger = Mock()
     node.bringup_attempts = 1
     node.verify_ready_timeout = 0
     node._wait_if_protective_stop = Mock()
     node._verify_ready = Mock(return_value=SimpleNamespace(ok=True, detail="ready", retryable=False))
-    node._set_mode = Mock(return_value=Result(Outcome.SUCCESS, "done"))
+    node._set_robot_mode = Mock(return_value=Result(Outcome.SUCCESS, "done"))
     node.arm_state = Mock()
 
     modes = object.__new__(sys.modules["husky_ur_state.controller_modes"].ControllerModes)
@@ -122,7 +122,7 @@ def _call(arm, name, *args):
 
 def _others(arm):
     """What other clients may ask for: a mode switch and a release."""
-    return [_call(arm, "_srv_mode", "freedrive"), _call(arm, "_srv_release")]
+    return [_call(arm, "_srv_controller_mode", "freedrive"), _call(arm, "_srv_release")]
 
 
 # ---- the arm's own checks --------------------------------------------------------------------------------------
@@ -132,7 +132,7 @@ def test_idempotent_prepare_requires_trajectory(arm, world):
     assert arm.prepare()[0] and world.active == {"traj"}
     world.reachable = False
     assert arm.prepare() == (False, "list_controllers failed (controller_manager reachable?)")
-    arm.ensure_trajectory_mode = False
+    arm.ensure_trajectory_controller_mode = False
     assert arm.prepare()[0]
 
 
@@ -163,7 +163,9 @@ def test_unknown_at_verification_deadline_prevents_retry(arm):
 
 def test_switch_requires_confirmed_exclusive_state(arm, world):
     world.switch = lambda _request: _done(SimpleNamespace(ok=True))  # answers ok, changes nothing
-    assert _call(arm, "_srv_mode", "freedrive").message.endswith("could not confirm exclusive controller state")
+    assert _call(arm, "_srv_controller_mode", "freedrive").message.endswith(
+        "could not confirm exclusive controller state"
+    )
 
 
 # ---- 1: one at a time ------------------------------------------------------------------------------------------
@@ -176,7 +178,7 @@ def test_no_controller_change_runs_beside_a_set_mode(arm, transition):
         raced.extend(_others(arm))
         return Result(Outcome.SUCCESS, "done")
 
-    arm._set_mode.side_effect = set_mode
+    arm._set_robot_mode.side_effect = set_mode
     assert _call(arm, transition).success
     assert [r.success for r in raced] == [False, False]
     assert all("already underway" in r.message for r in raced)
@@ -189,7 +191,7 @@ def test_the_active_report_answers_during_a_transition(arm):
         reports.append(_call(arm, "_srv_active"))
         return Result(Outcome.SUCCESS, "powered off")
 
-    arm._set_mode.side_effect = set_mode
+    arm._set_robot_mode.side_effect = set_mode
     assert _call(arm, "_srv_power_off").success
     assert reports[0].success and reports[0].message == "(none active)"
 
@@ -200,12 +202,12 @@ def test_power_off_waits_for_a_switch_that_has_not_answered(arm, world):
     assert not _call(arm, "_srv_power_off").success
     assert not _call(arm, "_srv_power_off").success, "the same switch, still unresolved"
     assert [r.success for r in _others(arm)] == [False, False]
-    arm._set_mode.assert_not_called()
+    arm._set_robot_mode.assert_not_called()
 
     world.reply.set_result(SimpleNamespace(ok=True))  # the late reply
     world.reply, world.active = None, set()
     assert _call(arm, "_srv_power_off").success
-    arm._set_mode.assert_called_once()
+    arm._set_robot_mode.assert_called_once()
 
 
 def test_an_unreachable_controller_manager_does_not_hide_an_unresolved_switch(arm, world):
@@ -214,7 +216,7 @@ def test_an_unreachable_controller_manager_does_not_hide_an_unresolved_switch(ar
     world.reachable = False
     response = _call(arm, "_srv_power_off")
     assert not response.success and response.message == "previous controller switch still unanswered"
-    arm._set_mode.assert_not_called()
+    arm._set_robot_mode.assert_not_called()
 
 
 def test_an_unresolved_set_mode_refuses_every_controller_change(arm):
@@ -222,11 +224,11 @@ def test_an_unresolved_set_mode_refuses_every_controller_change(arm):
         arm._goal.acceptance = Future()
         return Result(Outcome.UNKNOWN, "SetMode acceptance unresolved")
 
-    arm._set_mode.side_effect = unresolved
+    arm._set_robot_mode.side_effect = unresolved
     assert not _call(arm, "_srv_power_off").success
     assert [r.success for r in _others(arm)] == [False, False]
     arm._goal.acceptance.set_result(SimpleNamespace(accepted=False))  # SetMode rejected after all
-    assert _call(arm, "_srv_mode", "freedrive").success
+    assert _call(arm, "_srv_controller_mode", "freedrive").success
 
 
 @pytest.mark.parametrize("reply", [SimpleNamespace(ok=True), SimpleNamespace(ok=False)], ids=["ok", "refused"])
@@ -251,33 +253,33 @@ def test_a_switch_that_ended_in_an_exception_keeps_blocking(arm, world, when):
     response = _call(arm, "_srv_power_off")
     assert not response.success and "ended without an answer" in response.message
     assert [r.success for r in _others(arm)] == [False, False]
-    arm._set_mode.assert_not_called()
+    arm._set_robot_mode.assert_not_called()
 
 
 # ---- 3: a release before every SetMode -------------------------------------------------------------------------
 def test_power_off_proceeds_after_a_definitive_release_failure(arm, world):
     world.reply = _done(SimpleNamespace(ok=False))  # switch_controller refused
     assert _call(arm, "_srv_power_off").success
-    arm._set_mode.assert_called_once()
+    arm._set_robot_mode.assert_called_once()
 
 
 def test_power_off_proceeds_when_the_release_never_reached_the_controller_manager(arm, world):
     world.reachable = False  # nothing was sent, and nothing is pending
     assert _call(arm, "_srv_power_off").success
-    arm._set_mode.assert_called_once()
+    arm._set_robot_mode.assert_called_once()
 
 
 def test_power_off_after_a_confirmed_release(arm, world):
     assert _call(arm, "_srv_power_off").success
     assert world.active == set()
-    arm._set_mode.assert_called_once()
+    arm._set_robot_mode.assert_called_once()
 
 
 def test_a_bring_up_needs_the_release_confirmed(arm, world):
     world.reply = _done(SimpleNamespace(ok=False))
     response = _call(arm, "_srv_recover")
     assert not response.success and response.message.startswith("controller release failed")
-    arm._set_mode.assert_not_called()
+    arm._set_robot_mode.assert_not_called()
 
 
 @pytest.mark.parametrize("transition", ["_srv_recover", "_srv_prepare"])
@@ -289,10 +291,10 @@ def test_a_bring_up_releases_then_activates_the_trajectory_controller(arm, world
     assert _call(arm, transition).success
     assert switches == [([], ["traj"]), (["traj"], [])]
     assert world.active == {"traj"}
-    assert _call(arm, "_srv_mode", "freedrive").success, "nothing stays held once the transition is over"
+    assert _call(arm, "_srv_controller_mode", "freedrive").success, "nothing stays held once the transition is over"
 
 
 def test_the_mode_services_keep_the_path_every_client_calls():
     source = (PACKAGE / "state_manager.py").read_text(encoding="utf-8")
-    assert '"modes_ns", "ur_controller_mode_manager"' in source
-    assert 'f"{modes_ns}/mode/{name}"' in source and 'f"{modes_ns}/release"' in source
+    assert '"controller_modes_ns", "ur_controller_mode_manager"' in source
+    assert 'f"{controller_modes_ns}/mode/{name}"' in source and 'f"{controller_modes_ns}/release"' in source

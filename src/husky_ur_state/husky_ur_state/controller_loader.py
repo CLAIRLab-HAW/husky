@@ -13,14 +13,14 @@ import subprocess
 import sys
 from collections.abc import Iterable, Set
 
-from .switching import DEFAULT_MODE_CONTROLLERS
+from .switching import DEFAULT_CONTROLLER_MODES
 
 #: The command controller robot.yaml's own spawn loop already loads active: every other mode's controller is extra.
 CLEARPATH_COMMAND_CONTROLLER = "arm_0_joint_trajectory_controller"
 #: The extra broadcasters, loaded active: they claim no command interface.
 EXTRA_BROADCASTERS = ("force_torque_sensor_broadcaster", "tcp_pose_broadcaster", "speed_scaling_state_broadcaster")
 #: The extra command controllers, loaded inactive: the other modes' controllers (config/extra_controllers.yaml).
-EXTRA_COMMAND_CONTROLLERS = tuple(c for c in DEFAULT_MODE_CONTROLLERS if c != CLEARPATH_COMMAND_CONTROLLER)
+EXTRA_COMMAND_CONTROLLERS = tuple(c for c in DEFAULT_CONTROLLER_MODES.values() if c != CLEARPATH_COMMAND_CONTROLLER)
 #: How often and how long the loader waits for the controller_manager at boot [s].
 LIST_ATTEMPTS = 60
 LIST_TIMEOUT_S = 10.0

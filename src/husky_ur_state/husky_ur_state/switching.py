@@ -16,16 +16,13 @@ from collections.abc import Iterable
 from typing import NamedTuple
 
 #: Mode name ─▶ controller, the defaults for the a200.
-DEFAULT_MODES = {
+DEFAULT_CONTROLLER_MODES = {
     "trajectory": "arm_0_joint_trajectory_controller",
     "freedrive": "freedrive_mode_controller",
     "forward_position": "forward_position_controller",
     "forward_velocity": "forward_velocity_controller",
     "passthrough": "passthrough_trajectory_controller",
 }
-#: The same as the parallel arrays the node's parameters take: ROS 2 parameters have no dict type.
-DEFAULT_MODE_NAMES = tuple(DEFAULT_MODES)
-DEFAULT_MODE_CONTROLLERS = tuple(DEFAULT_MODES.values())
 
 
 class SwitchPlan(NamedTuple):
@@ -42,24 +39,25 @@ class SwitchPlan(NamedTuple):
         return self.refusal is None and not self.activate and not self.deactivate
 
 
-def build_mode_map(
-    mode_names: Iterable[str], mode_controllers: Iterable[str]
+def build_controller_mode_map(
+    controller_mode_names: Iterable[str], controller_mode_controllers: Iterable[str]
 ) -> tuple[dict[str, str], tuple[str, ...]]:
     """Turn the two parallel parameter arrays into the mapping plus the exclusive group.
 
     Zipping them without the length check would silently drop the trailing modes, and the node would answer
-    ``Unknown mode`` for them from then on -- a configuration error that looks like a caller error.
+    ``Unknown controller mode`` for them from then on -- a configuration error that looks like a caller error.
 
     :raises ValueError: when the two lists differ in length, or a mode name or a controller repeats: a repeated name
         would keep only its last controller, and two names for one controller would be two names for one thing.
     """
-    names = list(mode_names)
-    controllers = list(mode_controllers)
+    names = list(controller_mode_names)
+    controllers = list(controller_mode_controllers)
     if len(names) != len(controllers):
         raise ValueError(
-            f"mode_names and mode_controllers must be the same length ({len(names)} vs {len(controllers)})"
+            "controller_mode_names and controller_mode_controllers must be the same length "
+            f"({len(names)} vs {len(controllers)})"
         )
-    for label, values in (("mode_names", names), ("mode_controllers", controllers)):
+    for label, values in (("controller_mode_names", names), ("controller_mode_controllers", controllers)):
         repeated = sorted({v for v in values if values.count(v) > 1})
         if repeated:
             raise ValueError(f"{label} repeats {repeated}")
@@ -81,7 +79,7 @@ def plan_switch(
     """
     controller = mode_to_controller.get(mode)
     if controller is None:
-        return SwitchPlan((), (), f"Unknown mode '{mode}'")
+        return SwitchPlan((), (), f"Unknown controller mode '{mode}'")
     if controller not in set(loaded):
         return SwitchPlan(
             (), (), f"Controller '{controller}' is not loaded - load it first via arm_controllers.launch.py"

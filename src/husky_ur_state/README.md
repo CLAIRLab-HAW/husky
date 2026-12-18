@@ -115,8 +115,8 @@ Clearpath: `joint_state_broadcaster`, `arm_0_joint_trajectory_controller`,
 ros2 launch husky_ur_state arm_controllers.launch.py namespace:=a200_0553
 ```
 
-Modes (default; `mode_names`/`mode_controllers` parameters overridable) — one
-`std_srvs/Trigger` service each, under `ur_controller_mode_manager/` (the `modes_ns` parameter) in the manipulators
+Modes (default; `controller_mode_names`/`controller_mode_controllers` parameters overridable) — one
+`std_srvs/Trigger` service each, under `ur_controller_mode_manager/` (the `controller_modes_ns` parameter) in the manipulators
 namespace, the path every client calls:
 
 | Service | activates | Purpose |
@@ -199,8 +199,8 @@ The complete safety handling now lives in `robot_state_helper` (called from
 | `io_status_ns` | `io_and_status_controller` | For `robot_program_running` (ExternalControl active? → idempotent `prepare` pre-check). |
 | `service_timeout` | `10.0` | Timeout when waiting for action server/service (s). |
 | `controller_manager` | `controller_manager` | The arm's controller_manager, relative. |
-| `mode_names` / `mode_controllers` | `trajectory`, `freedrive`, … | The modes and their controllers, as parallel arrays. |
-| `modes_ns` | `ur_controller_mode_manager` | Where the mode services live, relative. |
+| `controller_mode_names` / `controller_mode_controllers` | `trajectory`, `freedrive`, … | The modes and their controllers, as parallel arrays. |
+| `controller_modes_ns` | `ur_controller_mode_manager` | Where the mode services live, relative. |
 | `action_timeout` | `120.0` | Max. wait time for the `SetMode` result (mode transition). |
 | `protective_stop_wait` | `6.0` | Wait time before the `SetMode` goal on `PROTECTIVE_STOP` (CB3 ≥ 5 s). |
 | `auto_recover` | `false` | Watcher that automatically runs `recover` after late power-on (see above). `false` → off. |

@@ -17,18 +17,18 @@ from typing import NamedTuple
 #: Robot modes in which needs_recover may act: the arm carries current, so ExternalControl COULD run.  ``POWER_OFF``,
 #: ``DISCONNECTED``, ``BOOTING`` are deliberately absent (arm off, or not up yet), and so is ``BACKDRIVE``: that is hand
 #: guiding, and somebody has their hands on the arm.
-RECOVER_MODES = ("POWER_ON", "IDLE", "RUNNING")
+AUTO_RECOVERY_ROBOT_MODES = ("POWER_ON", "IDLE", "RUNNING")
 
 #: Safety modes in which the arm may move.  ``REDUCED`` counts: the arm works, just more slowly.
-GOOD_SAFETY = ("NORMAL", "REDUCED")
+READY_SAFETY_MODES = ("NORMAL", "REDUCED")
 
 #: Safety modes that no software releases -- somebody has to turn the button.  Retrying against them only burns the
 #: bring-up attempts.
-TERMINAL_SAFETY = ("SYSTEM_EMERGENCY_STOP", "ROBOT_EMERGENCY_STOP")
+TERMINAL_SAFETY_MODES = ("SYSTEM_EMERGENCY_STOP", "ROBOT_EMERGENCY_STOP")
 
 #: Safety modes that a fresh bring-up heals.  The CB3 throws these out of its own brake release, before ROS streams
 #: anything -- see ``StateManager._bringup``.
-RETRYABLE_SAFETY = ("PROTECTIVE_STOP", "VIOLATION", "FAULT")
+RETRYABLE_SAFETY_MODES = ("PROTECTIVE_STOP", "VIOLATION", "FAULT")
 
 
 class ReadyVerdict(NamedTuple):
@@ -68,7 +68,7 @@ def needs_recover(robot_mode: str | None, program_running: bool | None) -> bool:
     """
     if program_running is not False:
         return False
-    return robot_mode in RECOVER_MODES
+    return robot_mode in AUTO_RECOVERY_ROBOT_MODES
 
 
 def is_ready(robot_mode: str | None, safety: str | None, program_running: bool | None) -> bool:
@@ -77,7 +77,7 @@ def is_ready(robot_mode: str | None, safety: str | None, program_running: bool |
     The idempotence check of ``prepare`` (already in service -> no ``robot_state_helper`` needed) and the success
     condition of the bring-up verification share this one predicate, so they can not drift apart.
     """
-    return robot_mode == "RUNNING" and safety in GOOD_SAFETY and program_running is True
+    return robot_mode == "RUNNING" and safety in READY_SAFETY_MODES and program_running is True
 
 
 def describe_state(robot_mode: str | None, safety: str | None, program_running: bool | None) -> str:
@@ -101,8 +101,8 @@ def classify_ready(robot_mode: str | None, safety: str | None, program_running: 
     if is_ready(robot_mode, safety, program_running):
         return ReadyVerdict(True, "", False, True)
     detail = describe_state(robot_mode, safety, program_running)
-    if safety in TERMINAL_SAFETY:
+    if safety in TERMINAL_SAFETY_MODES:
         return ReadyVerdict(False, f"{detail} (E-stop: can only be released manually)", False, True)
-    if safety in RETRYABLE_SAFETY:
+    if safety in RETRYABLE_SAFETY_MODES:
         return ReadyVerdict(False, detail, True, True)
     return ReadyVerdict(False, detail, True, False)
