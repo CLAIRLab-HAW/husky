@@ -16,13 +16,39 @@ from launch_ros.substitutions import FindPackageShare
 
 from husky_launch import USE_RESPAWN, use_respawn_argument
 
-#: The parts, by the switch that starts each: what it is, for the switch's description.
+#: The parts, by the switch that starts each: what it is (the switch's description), the package and launch file that
+#: start it, and the arguments it takes beyond COMMON.  A literal, so the launch tests read it without ROS.
 PARTS = {
-    "lidar": "the lidar's driver, its self filter and the 2D scan on them (husky_navigation's scan.launch.py)",
-    "gyro_bias": "the UM7's gyro bias, learned at standstill and taken off before the EKF",
-    "arm_drive_lock": "the lock that stops the base while the arm is outside its drive poses",
-    "bt_joy": "the Bluetooth joystick pairing; starts nothing where the installer wrote no D-Bus policy",
-    "octomap_feed": "the wrist D435's depth as move_group's octomap cloud",
+    "lidar": (
+        "the lidar's driver, its self filter and the 2D scan on them (husky_navigation's scan.launch.py)",
+        "husky_navigation",
+        "scan.launch.py",
+        ("lidar_model",),
+    ),
+    "gyro_bias": (
+        "the UM7's gyro bias, learned at standstill and taken off before the EKF",
+        "husky_navigation",
+        "gyro_bias.launch.py",
+        (),
+    ),
+    "arm_drive_lock": (
+        "the lock that stops the base while the arm is outside its drive poses",
+        "husky_navigation",
+        "arm_drive_lock.launch.py",
+        (),
+    ),
+    "bt_joy": (
+        "the Bluetooth joystick pairing; starts nothing where the installer wrote no D-Bus policy",
+        "husky_bt_joy",
+        "bt_joy.launch.py",
+        (),
+    ),
+    "octomap_feed": (
+        "the wrist D435's depth as move_group's octomap cloud",
+        "husky_octomap_feed",
+        "octomap_feed.launch.py",
+        (),
+    ),
 }
 #: What every part is handed: an include checks its required arguments against these, not what this launch was given.
 COMMON = [
@@ -49,45 +75,20 @@ def generate_launch_description():
                     default_value="true",
                     description=f"start {what}",
                 )
-                for part, what in PARTS.items()
+                for part, (what, _package, _launch_file, _extra) in PARTS.items()
             ),
-            IncludeLaunchDescription(
-                PythonLaunchDescriptionSource(
-                    PathJoinSubstitution([FindPackageShare("husky_navigation"), "launch", "scan.launch.py"])
-                ),
-                launch_arguments=[
-                    *COMMON,
-                    ("lidar_model", LaunchConfiguration("lidar_model")),
-                ],
-                condition=IfCondition(LaunchConfiguration("lidar")),
-            ),
-            IncludeLaunchDescription(
-                PythonLaunchDescriptionSource(
-                    PathJoinSubstitution([FindPackageShare("husky_navigation"), "launch", "gyro_bias.launch.py"])
-                ),
-                launch_arguments=COMMON,
-                condition=IfCondition(LaunchConfiguration("gyro_bias")),
-            ),
-            IncludeLaunchDescription(
-                PythonLaunchDescriptionSource(
-                    PathJoinSubstitution([FindPackageShare("husky_navigation"), "launch", "arm_drive_lock.launch.py"])
-                ),
-                launch_arguments=COMMON,
-                condition=IfCondition(LaunchConfiguration("arm_drive_lock")),
-            ),
-            IncludeLaunchDescription(
-                PythonLaunchDescriptionSource(
-                    PathJoinSubstitution([FindPackageShare("husky_bt_joy"), "launch", "bt_joy.launch.py"])
-                ),
-                launch_arguments=COMMON,
-                condition=IfCondition(LaunchConfiguration("bt_joy")),
-            ),
-            IncludeLaunchDescription(
-                PythonLaunchDescriptionSource(
-                    PathJoinSubstitution([FindPackageShare("husky_octomap_feed"), "launch", "octomap_feed.launch.py"])
-                ),
-                launch_arguments=COMMON,
-                condition=IfCondition(LaunchConfiguration("octomap_feed")),
+            *(
+                IncludeLaunchDescription(
+                    PythonLaunchDescriptionSource(
+                        PathJoinSubstitution([FindPackageShare(package), "launch", launch_file])
+                    ),
+                    launch_arguments=[
+                        *COMMON,
+                        *((name, LaunchConfiguration(name)) for name in extra),
+                    ],
+                    condition=IfCondition(LaunchConfiguration(part)),
+                )
+                for part, (_what, package, launch_file, extra) in PARTS.items()
             ),
         ]
     )

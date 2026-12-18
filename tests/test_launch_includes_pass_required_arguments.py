@@ -84,6 +84,11 @@ def included(path: Path) -> list[tuple[Path, set[str]]]:
                 strings = (n for n in ast.walk(keyword.value) if isinstance(n, ast.Constant))
                 given |= {n.value for n in strings if isinstance(n.value, str)}
         found.append((target, given))
+    # bringup.launch.py builds its includes from PARTS: switch -> (description, package, launch file, extra arguments).
+    if isinstance(constants.get("PARTS"), ast.Dict):
+        common = {n.value for n in ast.walk(constants["COMMON"]) if isinstance(n, ast.Constant)}
+        for _what, package, launch_file, extra in ast.literal_eval(constants["PARTS"]).values():
+            found.append((SRC / package / "launch" / launch_file, common | set(extra)))
     return found
 
 
