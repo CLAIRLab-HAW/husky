@@ -107,3 +107,36 @@ def test_a_clock_reset_does_not_make_future_feedback_fresh():
 def test_a_missing_drive_pose_refuses_to_start():
     with pytest.raises(KeyError):
         adl.drive_poses_from_robot_yaml(ROBOT_YAML.read_text(encoding="utf-8"), names=("forward", "nowhere"))
+
+
+def _robot_yaml_with(edit) -> str:
+    import yaml
+
+    config = yaml.safe_load(ROBOT_YAML.read_text(encoding="utf-8"))
+    edit(config["manipulators"]["arms"][0]["poses"])
+    return yaml.safe_dump(config)
+
+
+@pytest.mark.parametrize("pose_name", adl.DRIVE_POSES)
+@pytest.mark.parametrize("index", range(len(adl.UR_JOINTS)))
+def test_a_nonfinite_reference_angle_refuses_to_start(pose_name, index):
+    def edit(poses):
+        next(p for p in poses if p["name"] == pose_name)["joints"][index] = float("nan")
+
+    with pytest.raises(ValueError, match="nonfinite"):
+        adl.ArmDriveLock(adl.drive_poses_from_robot_yaml(_robot_yaml_with(edit)))
+
+
+def test_a_repeated_pose_name_refuses_to_start():
+    def edit(poses):
+        poses.append(dict(poses[0]))
+
+    with pytest.raises(ValueError, match="more than once"):
+        adl.drive_poses_from_robot_yaml(_robot_yaml_with(edit))
+
+
+def test_a_measurement_delivered_late_locks():
+    lock = adl.ArmDriveLock(POSES)
+    forward = POSES["forward"]
+    lock.joints(10.0, list(forward), list(forward.values()))
+    assert lock.verdict(10.0 + adl.JOINT_STALE_S + 0.1)[0]

@@ -35,11 +35,16 @@ def drive_poses_from_robot_yaml(text: str, names: Sequence[str] = DRIVE_POSES) -
     """``{pose: {joint: rad}}`` for ``names`` from robot.yaml's first arm; Clearpath names an unnamed arm ``arm_0``.
 
     :raises KeyError: when a pose is missing -- a lock without its poses would hold the base for good.
+    :raises ValueError: when a pose name repeats; :class:`ArmDriveLock` refuses nonfinite angles.
     """
     import yaml
 
     arm = yaml.safe_load(text)["manipulators"]["arms"][0]
     prefix = arm.get("name") or "arm_0"
+    listed = [p["name"] for p in arm.get("poses", [])]
+    repeated = sorted({n for n in listed if listed.count(n) > 1})
+    if repeated:
+        raise ValueError(f"robot.yaml names the poses {repeated} more than once for {prefix}")
     poses = {p["name"]: p["joints"] for p in arm.get("poses", [])}
     missing = [n for n in names if n not in poses]
     if missing:
@@ -55,6 +60,12 @@ class ArmDriveLock:
     positions: dict[str, float] = field(default_factory=dict)
     stamp: float | None = None
     _stamps_s: dict[str, float] = field(default_factory=dict, init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        # A NaN reference loses every comparison, so its joint would never count as off the pose.
+        bad = sorted(f"{name}.{j}" for name, pose in self.poses.items() for j, v in pose.items() if not isfinite(v))
+        if bad:
+            raise ValueError(f"drive poses with nonfinite joint angles: {bad}")
 
     def joints(self, stamp: float, names: Sequence[str], values: Sequence[float]) -> None:
         """One joint state: the arm's joints among ``names``."""
@@ -109,6 +120,8 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - needs a r
     publisher = node.create_publisher(Bool, arm_drive_lock_topic(), 10)
     was = {"locked": None}
     now_s = lambda: node.get_clock().now().nanoseconds * 1e-9  # noqa: E731
+    # Measurement time, not receipt: joint_state_relay passes the broadcaster's header through unchanged.
+    stamp_s = lambda header: header.stamp.sec + header.stamp.nanosec * 1e-9  # noqa: E731
 
     def publish() -> None:
         locked, why = lock.verdict(now_s())
@@ -118,7 +131,7 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - needs a r
             was["locked"] = locked
 
     def on_joints(msg: JointState) -> None:
-        lock.joints(now_s(), msg.name, msg.position)
+        lock.joints(stamp_s(msg.header), msg.name, msg.position)
 
     node.create_subscription(JointState, joint_states_topic(), on_joints, 50)
     node.create_timer(0.05, publish)
