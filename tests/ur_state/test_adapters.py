@@ -234,11 +234,15 @@ def test_a_late_answer_unblocks_the_next_call(arm, world, reply):
     assert _call(arm, "_srv_release").success
 
 
-def test_a_switch_that_ended_in_an_exception_keeps_blocking(arm, world):
+@pytest.mark.parametrize("when", ["after the timeout", "before the timeout"])
+def test_a_switch_that_ended_in_an_exception_keeps_blocking(arm, world, when):
     """No answer from the controller_manager: the switch may have run, whether or not it can be reached now."""
     world.reply = Future()
+    if when == "before the timeout":
+        world.reply.set_exception(RuntimeError("service died"))
     assert not _call(arm, "_srv_power_off").success
-    world.reply.set_exception(RuntimeError("service died"))
+    if when == "after the timeout":
+        world.reply.set_exception(RuntimeError("service died"))
     world.reachable = False
     response = _call(arm, "_srv_power_off")
     assert not response.success and "outcome unknown" in response.message

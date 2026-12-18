@@ -85,7 +85,10 @@ class ControllerModes:
         fut = self._pending_switch = self.cli_switch.call_async(req)
         if not self._spin_future(fut, self.service_timeout):
             return False, "switch_controller timed out"
-        self._pending_switch = None
+        # One judgment for an answer whenever it comes: an exception keeps the switch open, an answer ends it.
+        unknown = self.unresolved()
+        if unknown:
+            return False, unknown
         if not fut.result().ok:
             return False, "switch_controller reported error"
         observed = self.snapshot()
