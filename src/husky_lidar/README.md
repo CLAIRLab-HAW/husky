@@ -27,8 +27,9 @@ names from here, and neither from the other.
   of those makes goes there; this package carries what clearpath_config has no model for (RoboSense, Blickfeld;
   2.9.x).
 - **The robot names its ONE model in `robot.yaml`.** `platform.extras.launch` starts
-  [husky_bringup](../../src/husky_extras_description/README.md)'s `lidar.launch.py` with `lidar_model: rs16` (or `qb2`), which includes
-  the scan and with it this launch — run by Clearpath's own `clearpath-platform-extras` service.
+  [husky_bringup](../husky_bringup/README.md)'s `bringup.launch.py` with `lidar_model: rs16` (or `qb2`), which
+  includes husky_navigation's `scan.launch.py` and with it this launch — run by Clearpath's own
+  `clearpath-platform-extras` service.
   `models.robot_model()` reads that name and refuses none or two; the container's sim plants cast the model it
   returns, and the extras file draws it (its `lidar_model` default, which its tests hold to `robot.yaml`).
 - **The RS16 as a URDF macro** (`src/rs16_description`): `rs16(name, parent_link)` puts `${name}_link` on the

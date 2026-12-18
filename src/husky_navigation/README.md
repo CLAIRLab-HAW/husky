@@ -28,8 +28,8 @@ itself — models, driver, self filter — is [husky_lidar](../../src/husky_lida
   map's origin and corrects only while the robot moves. The scan is matched against the map around AMCL's pose,
   and a clear, better match goes out as `initialpose` -- run by `nav.sh start amcl` whenever no SLAM hands its pose
   over, and worth running before a drive after the robot stood a while.
-- **ROS-free core.** The decisions live in `src/clair/navigation/` and are
-  testable without ROS; the launch files import them.
+- **ROS-free core.** The decisions live in the `husky_navigation` package (`src/husky_navigation/husky_navigation/`)
+  and are testable without ROS; the launch files import them.
 
 ## Status
 
@@ -48,7 +48,7 @@ passes `localization:=slam` to a sim plant with the lidar on; everything else ge
 | plain mock (`plant:=mock`) | mock wheels | static identity | none, synthetic map |
 | sim plant, lidar on (the default) | mock wheels + sim UM7 yaw rate | `slam_toolbox` | the cast RS16 |
 | sim plant, `--no-lidar` | mock wheels + sim UM7 yaw rate | static identity | none |
-| real robot (`task robot:nav`) | wheel encoders (UM7 meant, not wired: R66) | `slam_toolbox` | the RS16 |
+| real robot (`task robot:nav`) | wheel encoders + UM7 yaw rate, bias off (`gyro_bias`) | `slam_toolbox` | the RS16 |
 
 **The sim's odometry errs as the robot's does.** The mock wheels (`mock_components/GenericSystem`) turn exactly as
 commanded, and the world does not follow the odometry but `base-truth`, which moves the body for the same wheel speeds
@@ -57,17 +57,18 @@ the diff drive's odometry turns 10 % too far, the slip scatters about that by th
 something to correct; the RS16's ranges err by 3 cm. `up.sh --sim-errors off` makes the sim plant exact, live.
 `imu-sim` publishes the UM7 on `sensors/imu_0/data` from the world's motion, and the container's EKF fuses its yaw
 rate. Clearpath's generator leaves the `imu0` topic out whenever `robot.yaml` carries `ekf_node` extras, which ours
-do (R66), so the container adds it for the sim plants — **the robot's generated `localization.yaml` lacks it too**
-(R66).
+do (R66), so the container adds it for the sim plants, and `robot.yaml`'s EKF extras name it for the robot:
+`sensors/imu_0/data_unbiased`, the yaw rate with `gyro_bias`'s learned bias taken off. That is the configuration; R66
+records what was measured on the robot.
 
-**Standing still, the sim's scan turns against the map; the robot's does not, yet.** The EKF weighs the UM7's yaw
+**Standing still, the sim's scan turns against the map.** The EKF weighs the UM7's yaw
 rate about 9 000 times the wheels' (the driver's `angular_velocity_stdev` against the diff drive's twist covariance),
 so at standstill it integrates the gyro's zeroed residual (`sim.imu.gyro_zeroed_residual_rad_s`, an assumption until
 R75) — measured 5.6·10⁻⁵ rad/s, 3.2° after 13 minutes. `slam_toolbox` matches a scan only after 0.3 m or 0.3 rad of
 odometry travel, so meanwhile `map→odom` stands and the scan turns against the map, until the drift itself reaches
-0.3 rad. The robot's EKF fuses no IMU today (R66) and so has no such drift; once `imu0` is wired there, it has the
-sim's. The ground truth is on `/sim/base_truth` and, with ManiSkill, the world's root on `/sim/base_pose`; neither
-reaches Nav2.
+0.3 rad. The robot's EKF fuses the UM7's yaw rate as well, with the bias `gyro_bias` learned at rest taken off;
+robot.yaml's comment there records its drift at rest, raw and unbiased. The ground truth is on `/sim/base_truth`
+and, with ManiSkill, the world's root on `/sim/base_pose`; neither reaches Nav2.
 
 ## Frames — the robot sits in the floor, and that is not one
 

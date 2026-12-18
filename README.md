@@ -14,7 +14,7 @@ ROS 2 Jazzy packages, configuration and installer for the Clearpath Husky A200 `
 | `src/husky_launch` | ament_python | What the launch files declare alike: `use_respawn` and the respawn delay |
 | `src/husky_bt_joy` | ament_python | The phone as Bluetooth joystick: BlueZ pairing agent, its teleop chain |
 | `src/husky_manipulator_diagnostics` | ament_python | UR5 + RG6 as `diagnostic_msgs` for Cockpit/`diagnostics_agg` |
-| `src/husky_lidar` | ament_python | Lidar models (RS16, Qb2), driver configuration, topic names, self filter |
+| `src/husky_lidar` | ament_cmake | Lidar models (RS16, Qb2), driver configuration, topic names, self filter |
 | `src/husky_navigation` | ament_python | 2D scan from the lidar points, Nav2 and slam_toolbox configuration, maps |
 | `src/husky_octomap_feed` | ament_python | The wrist camera's depth as a throttled PointCloud2 for move_group's octomap |
 | `src/husky_moveit_config` | ament_cmake | The MoveIt viewer's RViz config and marker kinematics; the rest is generated |

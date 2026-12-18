@@ -75,9 +75,8 @@ Visualization Manager:
         Interrupt Display: false
   Global Options:
     Background Color: 48; 48; 48
-    # base_footprint = the ground projection under the robot (URDF chain base_link -> base_footprint, z=-0.13228): the
-    # grid therefore lies on the real floor and the Husky stands ON the grid instead of half inside it (base_link sits
-    # 13 cm above the floor at the lower chassis edge).
+    # base_footprint = the ground projection under base_link, at the loaded ride height patch_ride_height sets (R58):
+    # the grid lies on the real floor, and the a200 stands ON it instead of half inside it.
     Fixed Frame: base_footprint
     Frame Rate: 30
   Tools:
