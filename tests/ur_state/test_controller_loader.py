@@ -2,9 +2,17 @@
 
 from pathlib import Path
 
-from husky_ur_state.controller_loader import spawn_plan
+import yaml
+from husky_ur_state.controller_loader import (
+    CLEARPATH_COMMAND_CONTROLLER,
+    EXTRA_BROADCASTERS,
+    EXTRA_COMMAND_CONTROLLERS,
+    spawn_plan,
+)
+from husky_ur_state.switching import DEFAULT_MODE_CONTROLLERS
 
-LAUNCH = Path(__file__).resolve().parents[2] / "src" / "husky_ur_state" / "launch" / "arm_controllers.launch.py"
+PACKAGE = Path(__file__).resolve().parents[2] / "src" / "husky_ur_state"
+LAUNCH = PACKAGE / "launch" / "arm_controllers.launch.py"
 ACTIVE = ["force_torque_sensor_broadcaster", "tcp_pose_broadcaster"]
 INACTIVE = ["freedrive_mode_controller", "forward_position_controller"]
 
@@ -33,3 +41,14 @@ def test_only_the_missing_ones_are_spawned():
 def test_the_launch_starts_the_typed_loader():
     launch = LAUNCH.read_text(encoding="utf-8")
     assert 'executable="controller_loader"' in launch and "bash" not in launch
+
+
+def test_the_extra_controllers_are_the_ones_the_parameter_file_defines():
+    defined = yaml.safe_load((PACKAGE / "config" / "extra_controllers.yaml").read_text(encoding="utf-8"))
+    assert sorted(name.removeprefix("/**/") for name in defined) == sorted(
+        EXTRA_BROADCASTERS + EXTRA_COMMAND_CONTROLLERS
+    )
+
+
+def test_every_controller_mode_is_loaded_by_clearpath_or_by_the_loader():
+    assert set(DEFAULT_MODE_CONTROLLERS) == {CLEARPATH_COMMAND_CONTROLLER, *EXTRA_COMMAND_CONTROLLERS}

@@ -6,6 +6,7 @@ config/extra_controllers.yaml, skipping every one already loaded (its header say
 between them at runtime (husky_ur_state.launch.py).  Clearpath's base set from robot.yaml is NOT touched.
 """
 
+from husky_ur_state.controller_loader import EXTRA_BROADCASTERS, EXTRA_COMMAND_CONTROLLERS
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
@@ -14,18 +15,6 @@ from launch_ros.substitutions import FindPackageShare
 
 #: Clearpath's namespace for the arms, under the robot's.
 MANIPULATORS = "manipulators"
-
-# Broadcasters loaded active (they do not collide with the jtc).
-BROADCASTERS = ["force_torque_sensor_broadcaster", "tcp_pose_broadcaster", "speed_scaling_state_broadcaster"]
-
-# Command controllers that are loaded --inactive (order does not matter). Has to match the type entries in
-# config/extra_controllers.yaml.
-COMMAND_CONTROLLERS = [
-    "forward_position_controller",
-    "forward_velocity_controller",
-    "freedrive_mode_controller",
-    "passthrough_trajectory_controller",
-]
 
 
 def _setup(context, *args, **kwargs):
@@ -43,9 +32,9 @@ def _setup(context, *args, **kwargs):
             "--param-file",
             extra_params,
             "--active",
-            *BROADCASTERS,
+            *EXTRA_BROADCASTERS,
             "--inactive",
-            *COMMAND_CONTROLLERS,
+            *EXTRA_COMMAND_CONTROLLERS,
         ],  # fmt: skip
         output="screen",
     )
