@@ -30,7 +30,8 @@ python3 -m husky_manipulator_diagnostics.node --ros-args \
 ```
 
 `manipulator_ns`, `diagnostics_topic` and `robot_ip` (the UR control box) are required; the node refuses to start
-without them. `required_controllers` defaults to the broadcasters and `<arm_prefix>joint_trajectory_controller`.
+without them. `required_controllers` defaults to the broadcasters, which must be active; `command_controllers` to
+the `controller_mode_manager`'s exclusive group, of which at most one is active and none is a deliberate release.
 
 On the robot `clearpath-custom-manipulator-diagnostics.service` starts it (husky/setup's installer, optional step),
 hung off `clearpath-manipulators` so it restarts with the arm driver. Operation and checks:
@@ -47,6 +48,11 @@ Each status name carries the node name as its prefix, as the analyzer expects it
 | `manipulator_diagnostics: Arm Joints` | joint angles and velocities, the rate, moving or not |
 | `manipulator_diagnostics: Arm Controllers` | `controller_manager/list_controllers`: which command controller is active, whether one is missing |
 | `manipulator_diagnostics: Gripper` | the RG6: width, force signal, `grip_detected`, busy, tool power, last command |
+
+Missing or expired evidence is never OK: `RUNNING` without a `safety_mode` is STALE and an unsupported one WARN; a
+`list_controllers` reply older than two poll periods or a `tool_data` sample older than `gripper_timeout` counts as
+absent; an RG6 reply without a measurement (the URCap's sentinels, `Rg6State.readable` in `rg6_grip_bridge`) is WARN
+and a `safety_failed` ERROR, while the arm at `POWER_OFF` keeps the gripper grey.
 
 ## Running Tests
 

@@ -77,7 +77,7 @@ def test_the_arm_control_values_say_whether_the_motion_link_lives(
 def test_a_joint_faster_than_the_threshold_makes_the_arm_move():
     joints = {"shoulder_pan_joint": (math.pi / 2, 0.0, 1.5), "elbow_joint": (0.0, -0.05, float("nan"))}
     verdict, values = arm_joints_status(joints, 0.01, TIMEOUT_S, 125.0, MOTION_EPS)
-    assert (verdict.level, verdict.message) == (OK, "2 joints, moving")
+    assert (verdict.level, verdict.message) == (WARN, "2 of 6 joints, moving")
     assert values["joints"] == "shoulder_pan_joint, elbow_joint"
     assert values["shoulder_pan_joint_deg"] == "90.0"
     assert values["shoulder_pan_joint_effort"] == "1.50"
@@ -87,7 +87,7 @@ def test_a_joint_faster_than_the_threshold_makes_the_arm_move():
 
 def test_a_joint_at_the_threshold_is_at_rest():
     verdict, values = arm_joints_status({"wrist_3_joint": (0.0, MOTION_EPS, 0.0)}, 0.01, TIMEOUT_S, 125.0, MOTION_EPS)
-    assert verdict.message == "1 joints, at rest" and values["moving"] == "false"
+    assert verdict.message == "1 of 6 joints, at rest" and values["moving"] == "false"
 
 
 def test_on_a_switched_off_arm_motion_is_unknown_and_the_message_stays():
@@ -119,7 +119,7 @@ def test_the_controller_values_list_every_state_and_the_optional_active_ones():
 
 
 def test_a_powered_gripper_shows_the_bridge_state_and_the_summary():
-    verdict, values = gripper_status(HOLDING, 0.05, TIMEOUT_S, 10.0, 1.334, 24.0, 7, STROKE_M, DEAD_V)
+    verdict, values = gripper_status(HOLDING, 0.05, TIMEOUT_S, 10.0, 1.334, 24.0, 7, STROKE_M, DEAD_V, tool_age=0.05)
     assert (verdict.level, verdict.message) == (OK, "grasped, 103mm (64%)")
     assert values == {
         "width_m": "0.1032",
@@ -141,7 +141,7 @@ def test_a_powered_gripper_shows_the_bridge_state_and_the_summary():
 
 
 def test_without_a_tool_signal_the_bridge_state_is_not_trusted():
-    verdict, values = gripper_status(HOLDING, 0.05, TIMEOUT_S, 0.056, 0.053, 0.0, 7, STROKE_M, DEAD_V)
+    verdict, values = gripper_status(HOLDING, 0.05, TIMEOUT_S, 0.056, 0.053, 0.0, 7, STROKE_M, DEAD_V, tool_age=0.05)
     assert verdict.level == WARN and "URCap" in verdict.message
     assert values["width_m"] == values["width_percent"] == "unknown"
     assert values["grip_detected"] == values["busy"] == "unknown"
@@ -149,12 +149,12 @@ def test_without_a_tool_signal_the_bridge_state_is_not_trusted():
 
 
 def test_before_the_first_bridge_state_only_the_age_and_ai2_show():
-    verdict, values = gripper_status(None, None, TIMEOUT_S, None, None, None, None, STROKE_M, DEAD_V)
+    verdict, values = gripper_status(None, None, TIMEOUT_S, None, None, None, None, STROKE_M, DEAD_V, tool_age=None)
     assert verdict.level == ERROR
     assert values == {"state_age_s": "never", "width_raw_v": "unknown"}
 
 
 def test_a_switched_off_arm_leaves_the_gripper_grey_with_its_values():
-    verdict, values = gripper_status(HOLDING, 0.05, TIMEOUT_S, 0.0, 0.0, 0.0, 3, STROKE_M, DEAD_V)
+    verdict, values = gripper_status(HOLDING, 0.05, TIMEOUT_S, 0.0, 0.0, 0.0, 3, STROKE_M, DEAD_V, tool_age=0.05)
     assert verdict.inactive and verdict.message.startswith("arm switched off")
     assert values["signal_valid"] == "false"

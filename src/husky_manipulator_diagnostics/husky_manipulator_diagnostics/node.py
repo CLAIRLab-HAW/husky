@@ -30,6 +30,7 @@ from .arm import (
     arm_is_off,
     arm_joints_status,
     arm_mode_status,
+    command_controllers,
 )
 from .gripper import gripper_status, parse_bridge_state
 from .verdict import DISPLAY_INACTIVE, DISPLAY_KEY, ERROR, Verdict
@@ -115,13 +116,12 @@ class ManipulatorDiagnostics(Node):
         self.motion_eps = float(self.declare_parameter("motion_eps_rad_s", 0.02).value)
         self.required_controllers = list(
             self.declare_parameter(
-                "required_controllers",
-                [
-                    "joint_state_broadcaster",
-                    f"{self.arm_prefix}joint_trajectory_controller",
-                    "io_and_status_controller",
-                ],
+                "required_controllers", ["joint_state_broadcaster", "io_and_status_controller"]
             ).value
+        )
+        # The controller_mode_manager's exclusive group (its mode_controllers): at most one active, none = released.
+        self.command_controllers = list(
+            self.declare_parameter("command_controllers", list(command_controllers(self.arm_prefix))).value
         )
         self.controller_poll_s = float(self.declare_parameter("controller_poll_period", 5.0).value)
         self.arm_hardware_id = self.declare_parameter("arm_hardware_id", f"UR5 CB3 @ {self.robot_ip}").value
@@ -136,6 +136,7 @@ class ManipulatorDiagnostics(Node):
         self._gripper = None  # last bridge state (dict)
         self._gripper_time = None
         self._tool = None  # last ToolDataMsg (AI2/AI3)
+        self._tool_time = None
         self._controllers = None  # {name: state} | None
         self._controllers_time = None
         self._cm_future = None
@@ -195,17 +196,18 @@ class ManipulatorDiagnostics(Node):
         judging the motion link only the arm stream counts -- the bridge keeps polling its XML-RPC endpoint even
         when the arm hardware interface is dead, and would otherwise mask a breakdown.
         """
-        found = False
-        for i, name in enumerate(msg.name):
-            if not name.startswith(self.arm_prefix):
-                continue
-            found = True
-            self._joints[name[len(self.arm_prefix) :]] = (
+        joints = {
+            name[len(self.arm_prefix) :]: (
                 msg.position[i] if i < len(msg.position) else float("nan"),
                 msg.velocity[i] if i < len(msg.velocity) else float("nan"),
                 msg.effort[i] if i < len(msg.effort) else float("nan"),
             )
-        if found:
+            for i, name in enumerate(msg.name)
+            if name.startswith(self.arm_prefix)
+        }
+        if joints:
+            # Replaced, not merged: a joint the stream stopped carrying must not keep its last value.
+            self._joints = joints
             self._js_stamps.append(time.monotonic())
 
     def _on_gripper(self, msg) -> None:
@@ -223,18 +225,22 @@ class ManipulatorDiagnostics(Node):
 
     def _on_tool_data(self, msg) -> None:
         self._tool = msg
+        self._tool_time = time.monotonic()
 
     def _poll_controllers(self) -> None:
-        """Query list_controllers asynchronously (never block in the timer)."""
+        """Query list_controllers asynchronously (never block in the timer); drop a call unanswered for a period."""
         if self._cm_future is not None and not self._cm_future.done():
-            return  # the previous call still hangs ─▶ the service is gone
+            self._cm_client.remove_pending_request(self._cm_future)
+        self._cm_future = None
         if not self._cm_client.service_is_ready():
             self._controllers = None
             return
-        self._cm_future = self._cm_client.call_async(ListControllers.Request())
-        self._cm_future.add_done_callback(self._on_controllers)
+        future = self._cm_future = self._cm_client.call_async(ListControllers.Request())
+        future.add_done_callback(self._on_controllers)
 
     def _on_controllers(self, future) -> None:
+        if future is not self._cm_future:
+            return  # superseded by a later poll
         try:
             result = future.result()
         except Exception as exc:  # defensive: never let the service callback die
@@ -309,8 +315,10 @@ class ManipulatorDiagnostics(Node):
         if ListControllers is None:
             verdict, values = Verdict(ERROR, f"controller_manager_msgs missing ({CM_MSGS_ERROR})"), {}
         else:
+            age = self._age(self._controllers_time)
+            controllers = self._controllers if age is not None and age <= 2.0 * self.controller_poll_s else None
             verdict, values = arm_controllers_status(
-                self._controllers, self.required_controllers, arm_off=self._arm_off()
+                controllers, self.required_controllers, self.command_controllers, arm_off=self._arm_off()
             )
         return self._status("Arm Controllers", verdict, self.arm_hardware_id, values)
 
@@ -326,6 +334,7 @@ class ManipulatorDiagnostics(Node):
             self._robot_mode,
             self.stroke_m,
             self.dead_input_threshold,
+            tool_age=self._age(self._tool_time),
         )
         return self._status("Gripper", verdict, self.gripper_hardware_id, values)
 

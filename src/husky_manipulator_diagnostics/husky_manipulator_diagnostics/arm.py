@@ -54,6 +54,9 @@ SAFETY_WARN = {
     SafetyMode.UNDEFINED_SAFETY_MODE,
 }
 
+#: Every safety_mode value this module can judge; another one is reported, never taken for NORMAL.
+SAFETY_KNOWN = frozenset(SafetyMode)
+
 #: An e-stop can NOT be released by software ─▶ its own plain-text message.
 SAFETY_ESTOP = {SafetyMode.SYSTEM_EMERGENCY_STOP, SafetyMode.ROBOT_EMERGENCY_STOP}
 
@@ -64,6 +67,9 @@ ARM_UNREACHABLE_MODES = {
     RobotMode.CONFIRM_SAFETY,
     RobotMode.BOOTING,
 }
+
+#: The UR5's joints: a joint_state stream that carries fewer says nothing about the others.
+UR_JOINT_COUNT = 6
 
 #: robot_mode values in which the arm is powered -- and in which the 24 V tool supply of the RG6 CAN therefore be
 #: present at all (the gripper hangs off the UR tool connector).  BACKDRIVE (freedrive) counts: motors unpowered, but
@@ -124,9 +130,13 @@ def arm_mode_level(robot_mode, safety_mode):
         return Verdict(ERROR, f"safety stop: {sm} (robot_mode {rm})")
     if robot_mode in ARM_UNREACHABLE_MODES:
         return Verdict(ERROR, f"arm not reachable: {rm}")
+    if safety_mode is not None and safety_mode not in SAFETY_KNOWN:
+        return Verdict(WARN, f"unsupported safety_mode {sm} (robot_mode {rm})")
     if safety_mode in SAFETY_WARN:
         return Verdict(WARN, f"safety restricted: {sm} (robot_mode {rm})")
     if robot_mode == RobotMode.RUNNING:
+        if safety_mode is None:
+            return Verdict(STALE, f"{rm}, no safety_mode received")
         return Verdict(OK, f"{rm}, safety {sm}")
     if arm_is_off(robot_mode):
         # Switched off on purpose ─▶ grey, no warning (see arm_is_off).
@@ -175,15 +185,28 @@ def arm_joints_level(joint_count, joint_state_age, timeout, arm_off=False):
         return Verdict(STALE, "no current joint values")
     if arm_off:
         return inactive(f"arm switched off - {joint_count} joints, values are the last encoder positions")
+    if joint_count < UR_JOINT_COUNT:
+        return Verdict(WARN, f"{joint_count} of {UR_JOINT_COUNT} joints")
     return Verdict(OK, f"{joint_count} joints")
 
 
-def arm_controllers_level(controllers, required, arm_off=False):
-    """Evaluation of list_controllers ─▶ Verdict.
+def command_controllers(arm_prefix):
+    """The controller_mode_manager's default exclusive group (husky_ur_state.switching), under ``arm_prefix``."""
+    return (
+        f"{arm_prefix}joint_trajectory_controller",
+        "freedrive_mode_controller",
+        "forward_position_controller",
+        "forward_velocity_controller",
+        "passthrough_trajectory_controller",
+    )
 
-    ``controllers``: ``{name: state}`` or ``None`` (service unreachable). ``required``: controllers that MUST be active
-    (broadcasters plus the default command controller).  Inactive command controllers are explicitly normal -- the
-    controller_mode_manager keeps the mutually exclusive modes parked.
+
+def arm_controllers_level(controllers, required, command=(), arm_off=False):
+    """Evaluation of list_controllers ─▶ Verdict: controller health, not readiness for a trajectory.
+
+    ``controllers``: ``{name: state}`` or ``None`` (service unreachable). ``required``: the broadcasters, which MUST be
+    active.  ``command``: the mutually exclusive command controllers the controller_mode_manager switches; each must be
+    loaded, at most one active, and none active is a deliberate release, not a fault.
 
     Real controller problems stay WARN/ERROR even with the arm switched off (they concern the ROS side, not the power);
     only the good case turns grey, so that the arm tile shows "out of service" as a whole.
@@ -193,12 +216,15 @@ def arm_controllers_level(controllers, required, arm_off=False):
     if not controllers:
         return Verdict(ERROR, "controller_manager knows no controllers")
 
-    missing = [c for c in required if c not in controllers]
+    missing = [c for c in (*required, *command) if c not in controllers]
     stopped = [c for c in required if controllers.get(c) not in (None, "active")]
+    selected = sorted(c for c in command if controllers.get(c) == "active")
     if missing:
         return Verdict(ERROR, "controllers missing: " + ", ".join(sorted(missing)))
     if stopped:
         return Verdict(ERROR, "controllers not active: " + ", ".join(sorted(stopped)))
+    if len(selected) > 1:
+        return Verdict(ERROR, "exclusive command controllers active together: " + ", ".join(selected))
 
     unconfigured = sorted(n for n, s in controllers.items() if s not in ("active", "inactive"))
     if unconfigured:
@@ -206,6 +232,8 @@ def arm_controllers_level(controllers, required, arm_off=False):
 
     active = sorted(n for n, s in controllers.items() if s == "active")
     summary = f"{len(active)}/{len(controllers)} controllers active"
+    if command:
+        summary += f", command: {selected[0] if selected else 'none (released)'}"
     if arm_off:
         return inactive(f"{summary} (arm switched off)")
     return Verdict(OK, summary)
@@ -265,11 +293,11 @@ def arm_joints_status(joints, joint_state_age, timeout, rate_hz, motion_eps, arm
     return verdict, values
 
 
-def arm_controllers_status(controllers, required, arm_off=False):
+def arm_controllers_status(controllers, required, command=(), arm_off=False):
     """The Arm Controllers status ─▶ (Verdict, values)."""
     values = {"required": ", ".join(required)}
     if controllers:
         values.update(controllers)
         active = [n for n, s in controllers.items() if s == "active" and n not in required]
         values["active_optional"] = ", ".join(sorted(active)) or "-"
-    return arm_controllers_level(controllers, required, arm_off=arm_off), values
+    return arm_controllers_level(controllers, required, command, arm_off=arm_off), values

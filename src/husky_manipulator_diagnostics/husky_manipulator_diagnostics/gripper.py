@@ -19,6 +19,9 @@ BRIDGE_FIELDS = {
     "last_command": str,
 }
 
+#: The widths the RG6 can measure [m]: rg6_grip_bridge's ``WIDTH_RANGE_MM``.
+WIDTH_RANGE_M = (0.0, 0.160)
+
 
 def parse_bridge_state(data):
     """JSON from ``<ns>/rg6/bridge_state`` ─▶ dict, or None if unusable.
@@ -50,6 +53,17 @@ def parse_bridge_state(data):
     if out["width_m"] is None and raw.get("width_m") is not None:
         return None  # a width that is not a number: unusable
     return out
+
+
+def bridge_measured(state):
+    """Did the URCap MEASURE, or merely answer?  Mirrors ``Rg6State.readable`` in rg6_grip_bridge.
+
+    Unpowered, the endpoint still answers, with its sentinels (status -1, width -999 mm); the bridge publishes them on
+    purpose.  A state that lacks the status or the width says nothing either.
+    """
+    width_m, status = state["width_m"], state["status"]
+    lo_m, hi_m = WIDTH_RANGE_M
+    return status is not None and status >= 0 and width_m is not None and lo_m <= width_m <= hi_m
 
 
 def gripper_signal_valid(width_raw, force_raw, dead_threshold):
@@ -123,7 +137,9 @@ def gripper_summary(width_m, grip_detected, busy, stroke_m):
     return f"{state}, {mm:.0f}mm ({pct:.0f}%)"
 
 
-def gripper_status(state, state_age, timeout, width_raw, force_raw, tool_voltage, robot_mode, stroke_m, dead_threshold):
+def gripper_status(
+    state, state_age, timeout, width_raw, force_raw, tool_voltage, robot_mode, stroke_m, dead_threshold, *, tool_age
+):
     """The Gripper status ─▶ (Verdict, values).
 
     Two sources, deliberately kept apart.  The STATE (width, busy, grip_detected) comes from the bridge and thus from
@@ -132,16 +148,26 @@ def gripper_status(state, state_age, timeout, width_raw, force_raw, tool_voltage
 
     :param state: the last :func:`parse_bridge_state` result, or None before the first.
     :param width_raw: AI2 [V], None without ``tool_data``; ``force_raw`` is AI3, ``tool_voltage`` the measured supply.
+    :param tool_age: the age of that ``tool_data`` sample [s], None before the first; older than ``timeout``, the
+        voltages count as absent.
     """
+    if tool_age is None or not 0.0 <= tool_age <= timeout:
+        width_raw = force_raw = tool_voltage = None
     # Validity rests on the analog signal alone: it is the only HARDWARE feedback about the tool supply.
     valid = gripper_signal_valid(width_raw, force_raw, dead_threshold)
     verdict = gripper_level(state_age, timeout, valid, robot_mode, width_raw, dead_threshold)
     if state is None:
         return verdict, {"state_age_s": age_text(state_age), "width_raw_v": number(width_raw, ".3f")}
 
-    width = state["width_m"] if valid else None
+    measured = valid and bridge_measured(state)
+    width = state["width_m"] if measured else None
     if verdict.level == OK and not verdict.inactive:
-        verdict = verdict._replace(message=gripper_summary(width, state["grip_detected"], state["busy"], stroke_m))
+        if state["safety_failed"]:
+            verdict = Verdict(ERROR, f"RG6 safety fault (device status {text(state['status'])})")
+        elif not measured:
+            verdict = Verdict(WARN, f"the RG6 answers without a measurement (device status {text(state['status'])})")
+        else:
+            verdict = verdict._replace(message=gripper_summary(width, state["grip_detected"], state["busy"], stroke_m))
     return verdict, {
         "width_m": number(width, ".4f"),
         "width_mm": number(None if width is None else width * 1000.0, ".1f"),
@@ -153,8 +179,8 @@ def gripper_status(state, state_age, timeout, width_raw, force_raw, tool_voltage
         "signal_valid": flag(valid),
         "dead_input_threshold_v": f"{dead_threshold:.2f}",
         # Without tool voltage the device reports nothing trustworthy either.
-        "grip_detected": flag(state["grip_detected"] if valid else None),
-        "busy": flag(state["busy"] if valid else None),
+        "grip_detected": flag(state["grip_detected"] if measured else None),
+        "busy": flag(state["busy"] if measured else None),
         # Device status, straight from the endpoint (rg_get_status / rg_get_safety_failed).
         "device_status": text(state["status"]),
         "safety_failed": flag(state["safety_failed"]),
