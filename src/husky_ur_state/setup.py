@@ -27,6 +27,7 @@ setup(
         "console_scripts": [
             "state_manager = husky_ur_state.state_manager:main",
             "controller_mode_manager = husky_ur_state.controller_mode_manager:main",
+            "controller_loader = husky_ur_state.controller_loader:main",
         ]
     },
 )

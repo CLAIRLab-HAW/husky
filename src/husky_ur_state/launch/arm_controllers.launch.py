@@ -1,18 +1,13 @@
 #!/usr/bin/env python3
 """Loads the extra arm controllers into the manipulators controller_manager and starts the controller mode manager.
 
-A wrapper loads the broadcasters ACTIVE and the command controllers --inactive from config/extra_controllers.yaml;
-ur_controller_mode_manager switches between them at runtime.  Clearpath's base set from robot.yaml is NOT touched.
-
-One wrapper, not a spawner node per controller: re-spawning an **already loaded** ur_controllers controller kills the
-arm CM (SIGSEGV in libur_controllers.so), whatever the power state, and the hardware state reports 'active' even at
-POWER_OFF.  So the wrapper asks list_controllers first and spawns only the missing ones, one after the other so the
-query does not collide with its own spawns.  The query is a plain 'ros2 service call': ros2controlcli is absent on the
-robot and stays out (R68).
+``controller_loader`` loads the broadcasters ACTIVE and the command controllers --inactive from
+config/extra_controllers.yaml, skipping every one already loaded (its header says why); ur_controller_mode_manager
+switches between them at runtime.  Clearpath's base set from robot.yaml is NOT touched.
 """
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, ExecuteProcess, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
@@ -32,75 +27,26 @@ COMMAND_CONTROLLERS = [
     "passthrough_trajectory_controller",
 ]
 
-# $1 = path to extra_controllers.yaml (handed over by the launch file as a substitution).
-_LOAD_SCRIPT = r"""
-set -u
-CM="__CM__"
-PARAMS="$1"
-ACTIVE="__ACTIVE__"
-INACTIVE="__INACTIVE__"
-TAG="arm_controllers"
-
-# The loaded controller names, one per line; fails while the CM does not answer. 'ros2 service call' waits for the
-# service forever, hence the timeout (an answer took 1.2 s on 2026-10-05).
-list_loaded() {
-    out="$(timeout 10 ros2 service call "$CM/list_controllers" \
-        controller_manager_msgs/srv/ListControllers 2>/dev/null)" || return 1
-    printf '%s\n' "$out" | grep -oE "ControllerState\(name='[A-Za-z0-9_]+'" | cut -d"'" -f2
-}
-
-# 1) Wait for the controller_manager (boot: the CM only comes up).
-LOADED=""
-for i in $(seq 1 60); do
-    if LOADED="$(list_loaded)"; then
-        break
-    fi
-    sleep 2
-done
-if [ -z "$LOADED" ] && ! list_loaded >/dev/null; then
-    echo "$TAG: controller_manager $CM not reachable - no extra controllers loaded." >&2
-    exit 1
-fi
-
-already() { printf '%s\n' "$LOADED" | grep -qx "$1"; }
-
-# 2) Spawn only the missing controllers. Reloading an already loaded
-#    ur_controllers controller crashes the CM (see the docstring).
-rc=0
-spawn() {
-    name="$1"; shift
-    if already "$name"; then
-        echo "$TAG: $name already loaded -> skipped"
-        return 0
-    fi
-    echo "$TAG: spawning $name $*"
-    ros2 run controller_manager spawner "$name" "$@" \
-        --param-file "$PARAMS" -c "$CM" --controller-manager-timeout 60 || rc=1
-}
-
-for c in $ACTIVE;   do spawn "$c"; done
-for c in $INACTIVE; do spawn "$c" --inactive; done
-exit $rc
-"""
-
 
 def _setup(context, *args, **kwargs):
     manipulators = f"/{LaunchConfiguration('namespace').perform(context).strip('/')}/{MANIPULATORS}"
     extra_params = PathJoinSubstitution([FindPackageShare("husky_ur_state"), "config", "extra_controllers.yaml"])
 
-    load_controllers = ExecuteProcess(
-        cmd=[
-            "bash",
-            "-c",
-            (
-                _LOAD_SCRIPT.replace("__CM__", f"{manipulators}/controller_manager")
-                .replace("__ACTIVE__", " ".join(BROADCASTERS))
-                .replace("__INACTIVE__", " ".join(COMMAND_CONTROLLERS))
-            ),
-            "arm_controllers",
-            extra_params,
-        ],
+    load_controllers = Node(
+        package="husky_ur_state",
+        executable="controller_loader",
         name="arm_controllers_loader",
+        namespace=manipulators,
+        arguments=[
+            "--controller-manager",
+            f"{manipulators}/controller_manager",
+            "--param-file",
+            extra_params,
+            "--active",
+            *BROADCASTERS,
+            "--inactive",
+            *COMMAND_CONTROLLERS,
+        ],  # fmt: skip
         output="screen",
     )
 
