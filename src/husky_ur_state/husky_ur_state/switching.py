@@ -50,7 +50,8 @@ def build_mode_map(
     Zipping them without the length check would silently drop the trailing modes, and the node would answer
     ``Unknown mode`` for them from then on -- a configuration error that looks like a caller error.
 
-    :raises ValueError: when the two lists differ in length, or a mode name repeats (the dict would keep the last).
+    :raises ValueError: when the two lists differ in length, or a mode name or a controller repeats: a repeated name
+        would keep only its last controller, and two names for one controller would be two names for one thing.
     """
     names = list(mode_names)
     controllers = list(mode_controllers)
@@ -58,11 +59,11 @@ def build_mode_map(
         raise ValueError(
             f"mode_names and mode_controllers must be the same length ({len(names)} vs {len(controllers)})"
         )
-    repeated = sorted({n for n in names if names.count(n) > 1})
-    if repeated:
-        raise ValueError(f"mode_names repeats {repeated}")
-    # One controller may serve several modes; the exclusive group holds it once, in the order given.
-    return dict(zip(names, controllers)), tuple(dict.fromkeys(controllers))
+    for label, values in (("mode_names", names), ("mode_controllers", controllers)):
+        repeated = sorted({v for v in values if values.count(v) > 1})
+        if repeated:
+            raise ValueError(f"{label} repeats {repeated}")
+    return dict(zip(names, controllers)), tuple(controllers)
 
 
 def plan_switch(

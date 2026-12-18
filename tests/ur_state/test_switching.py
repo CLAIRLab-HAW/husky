@@ -38,9 +38,10 @@ def test_lists_of_different_length_are_refused():
         build_mode_map(["trajectory", "freedrive"], [TRAJECTORY])
 
 
-def test_a_controller_serving_two_modes_appears_once_in_the_exclusive_group():
-    _mapping, exclusive = build_mode_map(["a", "b"], [TRAJECTORY, TRAJECTORY])
-    assert exclusive == (TRAJECTORY,)
+def test_a_controller_has_one_mode_name_only():
+    """Two modes for one controller would be two names for one operation."""
+    with pytest.raises(ValueError, match="mode_controllers repeats"):
+        build_mode_map(["trajectory", "motion"], [TRAJECTORY, TRAJECTORY])
 
 
 def test_the_shipped_defaults_are_a_consistent_pair():
