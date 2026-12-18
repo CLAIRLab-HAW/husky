@@ -121,8 +121,23 @@ def test_an_unreadable_state_is_retryable():
 
 
 def test_the_verdict_unpacks_like_the_tuple_the_caller_expects():
-    ok, detail, retryable, _settled = classify_ready("RUNNING", "NORMAL", program_running=True)
-    assert (ok, detail, retryable) == (True, "", True)
+    ok, detail, retryable, settled = classify_ready("RUNNING", "NORMAL", program_running=True)
+    assert (ok, detail, retryable, settled) == (True, "", False, True), "ready: nothing to retry, nothing to wait for"
+
+
+@pytest.mark.parametrize(
+    "state",
+    [("RUNNING", "NORMAL", True), ("POWER_ON", "NORMAL", False), ("RUNNING", "FAULT", False),
+     ("RUNNING", "ROBOT_EMERGENCY_STOP", False), (None, None, None)],
+)  # fmt: skip
+def test_every_verdict_is_one_of_the_four_combinations(state):
+    verdict = classify_ready(*state)
+    assert (verdict.ok, verdict.retryable, verdict.settled) in {
+        (True, False, True),
+        (False, True, False),
+        (False, True, True),
+        (False, False, True),
+    }
 
 
 # ---- settled: keep polling, or stop now? ----------------------------------------------------------------------
@@ -158,5 +173,4 @@ def test_the_description_names_all_three_signals():
 
 def test_an_unreadable_signal_is_named_as_unknown_not_as_none():
     detail = describe_state(None, None, program_running=None)
-    assert "unknown" in detail
-    assert "None" not in detail.replace("program_running=None", "")
+    assert detail == "robot_mode=unknown safety_mode=unknown program_running=unknown"

@@ -38,8 +38,8 @@ class SwitchPlan(NamedTuple):
 
     @property
     def is_noop(self) -> bool:
-        """Nothing to do: the requested mode is already the only active one."""
-        return not self.activate and not self.deactivate
+        """Nothing to do: the requested mode is already the only active one.  A refused plan is no no-op."""
+        return self.refusal is None and not self.activate and not self.deactivate
 
 
 def build_mode_map(

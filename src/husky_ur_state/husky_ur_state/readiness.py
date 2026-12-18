@@ -35,13 +35,22 @@ class ReadyVerdict(NamedTuple):
     """Result of ``classify_ready``.
 
     ``retryable`` and ``settled`` answer two different questions, and conflating them costs real time on the arm:
-    ``retryable`` says whether a fresh BRING-UP can help, ``settled`` whether POLLING can.  A protective stop is both
-    (retry it, but stop watching), an arm still coming up is neither-yet (do not give up, keep watching).
+    ``retryable`` says whether a fresh BRING-UP can help, ``settled`` whether POLLING can.  The four combinations
+    ``classify_ready`` returns, and no other:
+
+    =======================  ======  ===========  =========
+    state                    ok      retryable    settled
+    =======================  ======  ===========  =========
+    ready                    True    False        True
+    not ready yet            False   True         False
+    a bring-up can heal it   False   True         True
+    beyond saving (e-stop)   False   False        True
+    =======================  ======  ===========  =========
     """
 
     ok: bool
     detail: str
-    #: A repeated bring-up can heal this.  ``False`` only for an e-stop, which no software releases.
+    #: A repeated bring-up can heal this: never when ready, and not for an e-stop, which no software releases.
     retryable: bool
     #: The state will not change on its own -- stop polling and act now.  ``False`` means "not there YET".
     settled: bool
@@ -73,11 +82,8 @@ def is_ready(robot_mode: str | None, safety: str | None, program_running: bool |
 
 def describe_state(robot_mode: str | None, safety: str | None, program_running: bool | None) -> str:
     """The one-line state for log output and error messages.  ``None`` reads as ``unknown``, not as ``None``."""
-    return (
-        f"robot_mode={robot_mode if robot_mode is not None else 'unknown'} "
-        f"safety={safety if safety is not None else 'unknown'} "
-        f"program_running={program_running}"
-    )
+    shown = ["unknown" if value is None else str(value) for value in (robot_mode, safety, program_running)]
+    return f"robot_mode={shown[0]} safety_mode={shown[1]} program_running={shown[2]}"
 
 
 def classify_ready(robot_mode: str | None, safety: str | None, program_running: bool | None) -> ReadyVerdict:
@@ -93,7 +99,7 @@ def classify_ready(robot_mode: str | None, safety: str | None, program_running: 
     deadline, which is exactly the window a bring-up in flight needs.
     """
     if is_ready(robot_mode, safety, program_running):
-        return ReadyVerdict(True, "", True, True)
+        return ReadyVerdict(True, "", False, True)
     detail = describe_state(robot_mode, safety, program_running)
     if safety in TERMINAL_SAFETY:
         return ReadyVerdict(False, f"{detail} (E-stop: can only be released manually)", False, True)

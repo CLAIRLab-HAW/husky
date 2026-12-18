@@ -120,3 +120,8 @@ def test_a_repeated_mode_name_is_refused():
     """A dict keeps the last of two equal keys: ``build_mode_map(["a", "a"], ["x", "y"])`` would drop ``x``."""
     with pytest.raises(ValueError, match="repeats"):
         build_mode_map(["a", "a"], ["x", "y"])
+
+
+def test_a_refused_plan_is_no_noop():
+    plan = _plan("wrong", active=[TRAJECTORY])
+    assert plan.refusal is not None and plan.is_noop is False
